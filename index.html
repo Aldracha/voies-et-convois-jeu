@@ -182,7 +182,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.9.4'; // remplacé par build.py
+const VER_TXT='0.9.5'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -1145,7 +1145,13 @@ function gval(g){if(g.k==='del')return dl(g.p)-g.base;if(g.k==='pop')return maxP
 // S'il manque un maillon, un gisement / une usine « est découvert » : dans une zone voisine si le joueur a une concession
 // pour l'explorer, sinon dans une zone déjà ouverte.
 function goalGood(){if(G.goal<GOALS.length)return GOALS[G.goal].g||null;const g=G.cg;return g&&g.k==='del'&&g.p!=='pass'?g.p:null}
-function prospect(){for(let i=0;i<3;i++)if(!prospect1())break}
+function prospect(){for(let i=0;i<3;i++)if(!prospect1())break;demand()}
+// il faut aussi un acheteur : si aucune ville ni usine accessible ne prend la marchandise de l'étape, la plus grande ville en réclame
+function demand(){const g=goalGood();if(!g||!GOOD_Y[g]||GOOD_Y[g]>ery())return;const reach=p=>!!G.par[p]||parcelAdj(p);
+  if(G.towns.some(t=>townVis(t)&&reach(pIdx(t.x,t.y))&&townNeeds(t).includes(g)))return;
+  if(G.inds.some(d=>d.on&&!d.closed&&reach(pIdx(d.x,d.y))&&(IND[d.type].in||[]).includes(g)))return;
+  const tw=G.towns.filter(t=>townVis(t)&&G.par[pIdx(t.x,t.y)]).sort((a,b)=>b.pop-a.pop)[0];if(!tw)return;
+  tw.needs.push(g);refreshAcc();toast(`🏘️ ${tw.name} réclame désormais ${CARGO[g].i} ${CARGO[g].n.toLowerCase()} : de quoi réussir l’étape « ${curGoal().n} ».`,true)}
 function prospect1(){const g=goalGood();if(!g||GOOD_Y[g]>ery()&&!Object.values(IND).some(D=>D.out===g&&D.yr<=ery()))return false;
   const reach=p=>!!G.gen[p]&&(G.par[p]||parcelAdj(p));
   const have=k=>G.inds.some(d=>d.type===k&&!d.closed&&d.yr<=ery()+1&&reach(pIdx(d.x,d.y)));
@@ -2553,7 +2559,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
