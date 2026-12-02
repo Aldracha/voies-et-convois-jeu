@@ -160,7 +160,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.8.9'; // remplacé par build.py
+const VER_TXT='0.8.10'; // remplacé par build.py
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
   pass:{n:'Passagers',i:'👤',r:3.5,c:'#e8e8e8'},
@@ -641,8 +641,20 @@ function refreshAcc(){
           for(const O of hs){if(O===D)continue;const h=m.get(O.id);if(h!==undefined&&h+1<best)best=h+1}
           if(best<(m.get(D.id)??Infinity)){m.set(D.id,best);ch=true}}}}
     if(!ch)break}
+  // stockage : un entrepôt desservi par une ligne garde les marchandises autorisées qui n'ont encore aucun destinataire.
+  // Valeur H_STORE : choisie seulement faute de mieux, et le stock repart dès qu'un vrai destinataire devient joignable.
+  const onLine=new Set();for(const l of G.lines)l.stops.forEach(id=>onLine.add(id));
+  for(const s of G.stations)if(s.wh&&onLine.has(s.id))for(const t of types){if(!whAllows(s,t))continue;const m=HH[t];if(!((m.get(s.id)??Infinity)<H_STORE))m.set(s.id,H_STORE)}
   for(const s of G.stations)if(s.wh)for(const t of types){const h=Hof(s,t);if(h>0&&h<Infinity)s.acc[t]=1}
+  // OUT[t] : gares d'où au moins une ligne mène vers un vrai destinataire (direct ou via entrepôts de transit)
+  OUT={};for(const t of types){const o=new Set(),m=HH[t];
+    for(const l of G.lines){if(!l.stops.some(id=>(m.get(id)??Infinity)<H_STORE))continue;
+      for(const id of l.stops)if(l.stops.some(j=>j!==id&&(m.get(j)??Infinity)<H_STORE))o.add(id)}OUT[t]=o}
 }
+const H_STORE=50;let OUT={};
+const hasOut=(st,t)=>!!(OUT[t]&&OUT[t].has(st.id));
+// où va la marchandise t chargée à la gare st sur la ligne l : {h, to} (h = 0 destinataire, <H_STORE transit, H_STORE stockage, Infinity rien)
+function destOnLine(l,st,t){let h=Infinity,to=null;for(const id of l.stops){if(id===st.id)continue;const v=Hof(stById(id),t);if(v<h){h=v;to=id}}return{h,to}}
 // stock par origine : lots[t][gare d'origine] = {q, c} ; c = distance parcourue par unité, par « ligne:véhicule » (pour répartir la recette)
 function mergeC(c1,q1,c2,q2){const o={},Q=(q1+q2)||1;for(const k in c1)o[k]=c1[k]*q1/Q;for(const k in c2)o[k]=(o[k]||0)+c2[k]*q2/Q;return o}
 function addLot(st,t,o,q,c){st.lots=st.lots||{};const L=st.lots[t]||(st.lots[t]={});const tot=st.pool[t]||0,cap=st.wh&&t!=='pass'?WH_MAX:POOL_MAX;q=Math.min(q,cap-tot);if(q<=0)return;
@@ -866,11 +878,18 @@ function loadAt(v,l,st){
   let moved=0;const others=l.stops.filter(id=>id!==st.id).map(stById).filter(Boolean),cl=vClasses(v);
   const types=Object.keys(st.pool).filter(t=>(st.pool[t]||0)>=1&&cl.includes(clsOf(t)));
   types.sort((a,b)=>(st.pool[b]||0)-(st.pool[a]||0));
-  for(const t of types){const c=clsOf(t);const free=capCls(v,c)-loadCls(v,c);if(free<=0)continue;const hHere=Hof(st,t);
-    // production locale : vers tout arrêt utile ; stock d'entrepôt : seulement vers un arrêt plus proche de la destination
-    const ok=o=>{const thr=(o===st.id||!st.wh)?Infinity:hHere;return others.some(O=>Hof(O,t)<thr)};
-    for(const g of takeLots(st,t,free,ok)){moved+=g.q;
-      const ex=v.cargo.find(b=>b.t===t&&b.from===st.id&&b.o===g.o);if(ex){ex.c=mergeC(ex.c||{},ex.q,g.c,g.q);ex.q+=g.q}else v.cargo.push({t,q:g.q,from:st.id,o:g.o,c:Object.assign({},g.c)})}}
+  const okOf=t=>{const hHere=Hof(st,t),store=!hasOut(st,t);
+    // production locale : vers tout arrêt utile ; stock d'entrepôt : seulement vers un arrêt plus proche de la destination.
+    // stockage en entrepôt (H_STORE) : seulement si aucune ligne de cette gare ne mène à un vrai destinataire
+    return o=>{const thr=(o===st.id||!st.wh)?Infinity:hHere;return others.some(O=>{const h=Hof(O,t);return h<thr&&(h<H_STORE||store)})}};
+  const take=(t,q)=>{for(const g of takeLots(st,t,q,okOf(t))){moved+=g.q;
+      const ex=v.cargo.find(b=>b.t===t&&b.from===st.id&&b.o===g.o);if(ex){ex.c=mergeC(ex.c||{},ex.q,g.c,g.q);ex.q+=g.q}else v.cargo.push({t,q:g.q,from:st.id,o:g.o,c:Object.assign({},g.c)})}};
+  // 1er passage : place partagée entre marchandises d'une même famille, au prorata du stock (un gros tas de bois n'empêche plus d'emporter les planches)
+  const tot={};for(const t of types){const c=clsOf(t);tot[c]=(tot[c]||0)+st.pool[t]}
+  const free0={};for(const t of types){const c=clsOf(t);if(free0[c]===undefined)free0[c]=capCls(v,c)-loadCls(v,c)}
+  for(const t of types.slice().reverse()){const c=clsOf(t);if(free0[c]<=0)continue;const free=capCls(v,c)-loadCls(v,c);if(free<=0)continue;take(t,Math.min(free,Math.max(1,Math.ceil(free0[c]*st.pool[t]/tot[c]))))}
+  // 2e passage : on complète avec ce qui reste
+  for(const t of types){const c=clsOf(t);const free=capCls(v,c)-loadCls(v,c);if(free>0&&(st.pool[t]||0)>=1)take(t,free)}
   return moved;
 }
 function trimCargo(v){for(const c of new Set(v.cargo.map(b=>clsOf(b.t)))){let over=loadCls(v,c)-capCls(v,c);
@@ -1046,6 +1065,7 @@ function alerts(){const a=[],served=servedSet();
     if(vs.length&&G.month-(l.born??0)>18&&(l.ply||0)-cost<0)a.push({i:'📉',t:`${l.name} perd ${fmt(cost-(l.ply||0))} par an`,a:'oline',id:l.id});
     const b=vs.filter(x=>BLOCK.has(x.id)).length;if(b)a.push({i:'⛔',t:`${l.name} : ${b} train(s) bloqué(s), voie pleine`,a:'oline',id:l.id});
     if(S.jam)a.push({i:'🚦',t:`${l.name} : circulation dense`,a:'oline',id:l.id});
+    if(vs.length){const bad=lineFlows(l).filter(f=>!f.ok);if(bad.length)a.push({i:'🚫',t:`${l.name} : ${bad.map(f=>CARGO[f.t].i).join('')} sans acheteur sur la ligne`,a:'oline',id:l.id})}
     const o=vs.filter(x=>ageOf(x)>lifeOf(x)).length;if(o&&!l.auto)a.push({i:'🔧',t:`${l.name} : ${o} véhicule(s) usé(s)`,a:'oline',id:l.id})}
   for(const s of G.stations){const t=Object.keys(s.pool).find(t=>t!=='pass'&&s.pool[t]>=(s.wh?1800:450));if(t)a.push({i:'📦',t:`${s.name} : quai saturé (${Math.floor(s.pool[t])} ${CARGO[t].i})`,a:'ost',id:s.id})}
   for(const d of G.inds)if(d.on&&d.res!==undefined&&d.res<d.res0*.15)a.push({i:'⛏️',t:`${d.name} bientôt épuisée`,a:'oind',id:d.id});
@@ -1568,20 +1588,35 @@ function openView(v){view=v;renderView()}
 function refresh(){if(view)renderView(true)}
 function destOf(out){const a=[];if(GOOD_Y[out])a.push('les villes qui en ont besoin');Object.values(IND).filter(x=>(x.in||[]).includes(out)).forEach(x=>a.push(x.n));return a.join(', ')}
 function chainLine(k){const D=IND[k];return D.in?`${D.i} <b>${D.n}</b> : ${D.in.map(ci).join(' + ')} → ${ci(D.out)}`:`${D.i} <b>${D.n}</b> → ${ci(D.out)}`}
+// pour chaque gare de la ligne : ce qu'elle produit (industries desservies, stock à quai) et où la ligne l'emmène
+function lineFlows(l){const out=[],seen=new Set();
+  for(const id of l.stops){const st=stById(id);if(!st)continue;const ts=new Set();
+    st.ci.forEach(i=>{const d=G.inds[i];if(d&&d.on&&(d.prod>0||!IND[d.type].in))ts.add(IND[d.type].out)});Object.keys(st.pool).forEach(t=>{if(t!=='pass'&&st.pool[t]>=1&&!st.wh)ts.add(t)});
+    for(const t of ts){if(t==='pass'||cargoYear(t)>ery()||seen.has(id+t))continue;seen.add(id+t);
+      const D=destOnLine(l,st,t),to=esc(stById(D.to)?.name||'?'),other=hasOut(st,t)&&D.h>=H_STORE;
+      let txt,ok=true;
+      if(D.h===0)txt=`→ livrées à ${to}`;
+      else if(D.h<H_STORE)txt=`→ par l’entrepôt de ${to}, vers un destinataire plus loin`;
+      else if(other){txt='→ partent par une autre ligne de cette gare'}
+      else if(D.h===H_STORE){ok=false;txt=`→ stockées à ${to} : aucun acheteur sur la ligne (pas de recette). Acheteurs : ${destOf(t)}.`}
+      else{ok=false;txt=`aucun acheteur sur la ligne : elles restent à quai. Acheteurs : ${destOf(t)}.`}
+      out.push({t,from:st.name,txt,ok})}}
+  return out}
 function renderView(keep){
   if(!view)return;const sc=sheet.scrollTop;let h='';const v=view;
   if(v.k==='station'){const s=stById(v.id);if(!s){closeSheet();return}
     const K=SK[s.kind],e=s.ext||0,r=radOf(s),links=G.links.filter(L=>L.a===s.id||L.b===s.id),lines=G.lines.filter(l=>l.stops.includes(s.id));
     const pool=Object.entries(s.pool).filter(([,q])=>q>=1);
     const avail=Object.keys(CARGO).filter(t=>t!=='pass'&&cargoYear(t)<=ery());
-    const hub=Object.keys(s.acc).filter(t=>Hof(s,t)>0&&Hof(s,t)<Infinity),cons=Object.keys(s.acc).filter(t=>Hof(s,t)===0);
+    const hub=Object.keys(s.acc).filter(t=>Hof(s,t)>0&&Hof(s,t)<H_STORE),store=Object.keys(s.acc).filter(t=>Hof(s,t)===H_STORE),cons=Object.keys(s.acc).filter(t=>Hof(s,t)===0);
     const name=e?K.extN[e-1]:K.n;
     const mod=(ic,t,sub,c,m)=>`<div class="row"><span>${ic} ${t}<br><span class="sub">${sub}</span></span><button class="btn sm" data-a="smod" data-id="${s.id}" data-m="${m}">${fmtS(c)}</button></div>`;
     h=`<div class="sh-h"><h3>${K.i} ${esc(s.name)}</h3><button class="x" data-a="close">✕</button></div>
     <p class="sub">${name} · portée ${r} cases · ${s.kind==='rail'?'🛤️ rail':'🛣️ route'}${s.dual?(s.kind==='rail'?' + 🛣️ route':' + 🛤️ rail'):''}${s.wh?' · 📦 entrepôt':''}</p>
     <div class="sec">Dessert</div>${[...s.ct.map(i=>'🏘️ '+G.towns[i].name),...s.ci.map(i=>IND[G.inds[i].type].i+' '+G.inds[i].name)].map(t=>`<span class="tag">${esc(t)}</span>`).join('')||'<span class="sub">Rien</span>'}
     <div class="sec">Livraisons acceptées</div>${cons.map(t=>`<span class="tag">${ci(t)}</span>`).join('')||'<span class="sub">Aucune</span>'}
-    ${s.wh?`<div class="sec">📦 Transit par l’entrepôt</div>${hub.map(t=>`<span class="tag">${ci(t)}</span>`).join('')||'<span class="sub">Rien pour l’instant : il faut une ligne qui part d’ici vers un destinataire (usine, ville) ou vers un autre entrepôt relié à un destinataire.</span>'}
+    ${s.wh?`<div class="sec">📦 Transit par l’entrepôt (vers un destinataire)</div>${hub.map(t=>`<span class="tag">${ci(t)}</span>`).join('')||'<span class="sub">Rien pour l’instant : il faut une ligne qui part d’ici vers un destinataire (usine, ville) ou vers un autre entrepôt relié à un destinataire.</span>'}
+      ${store.length?`<div class="sec">🗄️ Stockage en attente d’un destinataire</div>${store.map(t=>`<span class="tag">${ci(t)}</span>`).join('')}<p class="sub">Ces marchandises n’ont encore aucun acheteur joignable : l’entrepôt les garde (jusqu’à ${fmtN(WH_MAX)}), sans recette. Elles repartent seules dès qu’une ligne d’ici mène à une ville ou une usine qui en veut. Les livraisons acceptées ci-dessus sont celles qui paient.</p>`:''}
       <div class="sec">Filtre de l’entrepôt (touchez pour autoriser / interdire)</div>${avail.map(t=>`<button class="tag ${whAllows(s,t)?'on':''}" data-a="dfilt" data-t="${t}">${ci(t)}</button>`).join('')}
       <div class="btns"><button class="btn s sm" data-a="dall">Tout autoriser</button><button class="btn s sm" data-a="dnone">Rien</button></div>`:''}
     <div class="sec">${s.wh?'Stock':'En attente sur le quai'}</div>${pool.map(([t,q])=>`<div class="row"><span>${ci(t)}</span><span class="r">${Math.floor(q)}</span></div>`).join('')||`<span class="sub">${s.wh?'Vide.':'Rien. La production n’arrive que si une ligne avec véhicules dessert la gare.'}</span>`}
@@ -1686,6 +1721,7 @@ function renderView(keep){
     <div class="row"><span>Année passée : recette − entretien</span><span class="r">${fmt(l.ply||0)} − ${fmt(cost)} = <b style="color:var(${marg>=0?'--good':'--bad'})">${fmt(marg)}</b></span></div>
     ${l.hq||l.lhq?`<div class="row"><span>📦 Apporté aux entrepôts</span><span class="r">${fmtN(l.hq||0)} cette année · ${fmtN(l.lhq||0)} l’an passé</span></div>`:''}
     <p class="sub">La recette d’une livraison est partagée entre toutes les lignes qui l’ont transportée, au prorata de leur distance.</p>
+    ${(()=>{const F=lineFlows(l);return F.length?`<div class="sec">Marchandises</div>${F.map(f=>`<div class="row"><span>${ci(f.t)} · ${esc(f.from)}<br><span class="sub">${f.txt}</span></span><span class="r">${f.ok?'✅':'⚠️'}</span></div>`).join('')}`:''})()}
     <div class="sec">Réglages</div>
     <div class="row"><span>Attendre au départ (arrêt 1)</span><span class="seg" style="margin:0">${[[0,'Non'],[.5,'50 %'],[1,'Plein']].map(([x,t])=>`<button class="${ml===x?'on':''}" data-a="lmin" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
     <div class="row"><span>Renouveler les véhicules usés</span><span class="seg" style="margin:0">${[[0,'Non'],[1,'Auto']].map(([x,t])=>`<button class="${(l.auto||0)===x?'on':''}" data-a="lauto" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
@@ -1817,7 +1853,7 @@ function renderView(keep){
     <div class="btns"><button class="btn s" data-a="save">💾 Sauvegarder</button><button class="btn s" data-a="export">Exporter</button><button class="btn s" data-a="import">Importer</button></div>
     <p class="sub">${cloud.ok?'☁️ Sauvegarde en ligne active (chaque année de jeu et à chaque 💾) : reprenez sur un autre appareil.':'Sauvegarde sur cet appareil uniquement.'}</p>
     <div class="btns"><button class="btn" data-a="home">🏠 Accueil</button><button class="btn d" data-a="newgame">Nouvelle partie</button></div>
-    <p class="sub">${esc(mapTitle())} · difficulté ${DF().n} · version 0.8.9</p>`;
+    <p class="sub">${esc(mapTitle())} · difficulté ${DF().n} · version 0.8.10</p>`;
   }
   else if(v.k==='help'){
     h=`<div class="sh-h"><h3>Comment jouer</h3><button class="x" data-a="close">✕</button></div>
@@ -1830,7 +1866,7 @@ function renderView(keep){
     <p>🏭 De <b>nouvelles industries</b> apparaissent à chaque époque.</p>
     <p>⚙️ <b>Progrès technique</b> : chaque étape réussie avance de 2 ans les inventions (routes, voies, véhicules), les nouvelles industries et les nouveaux besoins des villes — l’année affichée sous la date. Le calendrier, lui, avance normalement. Désactivable dans le menu.</p>
     <p>🛣️ Le réseau est fait de <b>tronçons</b> (d’une gare ou d’un carrefour au suivant) : touchez-en un pour l’<b>améliorer</b> ou l’<b>élargir</b> seul. Les véhicules prennent l’itinéraire le plus rapide et contournent les tronçons encombrés si vous construisez une déviation. Voie unique = 1 train, avec évitements = 2, voie double = sans limite mais avec ralentissements. De meilleures routes et voies arrivent avec le temps.</p>
-    <p>📦 Un <b>entrepôt</b> regroupe les marchandises de plusieurs lignes et les redistribue. Le transport est payé à la livraison finale, selon la distance entre l’origine et la destination.</p>
+    <p>📦 Un <b>entrepôt</b> regroupe les marchandises de plusieurs lignes et les redistribue. Sans acheteur joignable, il les stocke en attendant (sans recette) : la fiche d’une ligne montre où va chaque marchandise. Le transport est payé à la livraison finale, selon la distance entre l’origine et la destination.</p>
     <p>🚃 Les <b>wagons et camions sont spécialisés</b> : vrac, plateau, fourgon, citerne, bétaillère. Choisissez-les selon la marchandise.</p>
     <p>🔧 Les véhicules <b>vieillissent</b> : au-delà de leur durée de vie, ils coûtent plus cher et tombent en panne. Remplacez-les ou activez le renouvellement automatique.</p>
     <p>🗺️ La carte s’agrandit sans fin : chaque <b>étape 🎯</b> réussie (et certains <b>contrats 📜</b>) donne une concession pour explorer une zone voisine. Plus on s’éloigne, plus on trouve les industries des époques avancées.</p>
