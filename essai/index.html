@@ -160,6 +160,8 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 
 #ctc{position:fixed;top:calc(92px + env(safe-area-inset-top));left:8px;z-index:5;display:none;background:rgba(19,24,29,.9);border:1px solid #f2b33d;color:#f2d39a;border-radius:16px;padding:5px 11px;font:inherit;font-size:13px}
 #ctc.new{animation:pulse 1.2s infinite}
+
+.vimg{display:block;margin:2px 0 3px;background:#ffffff0f;border-radius:6px;padding:1px 3px}
 </style>
 </head>
 <body>
@@ -198,7 +200,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.10.2 essai'; // remplacé par build.py
+const VER_TXT='0.10.3 essai'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -270,12 +272,12 @@ const VEH=[
   {id:'cargo',n:'Cargo diesel',m:'sea',k:'cargo',y:1935,cap:200,s:22,p:110000,run:12000},
   {id:'hydro',n:'Hydroglisseur',m:'sea',k:'pass',y:1962,cap:120,s:45,p:200000,run:20000},
   {id:'pcont',n:'Porte-conteneurs',m:'sea',k:'cargo',y:1968,cap:500,s:30,p:300000,run:30000},
-  {id:'bip',n:'Biplan postal',m:'air',k:'pass',y:1920,cap:6,s:75,fast:1,p:60000,run:12000},
-  {id:'dc3',n:'Bimoteur de ligne',m:'air',k:'pass',y:1936,cap:28,s:140,fast:1,p:180000,run:30000},
-  {id:'acargo',n:'Avion cargo',m:'air',k:'cargo',y:1950,cap:20,s:150,fast:1,p:220000,run:40000},
-  {id:'cara',n:'Biréacteur moyen-courrier',m:'air',k:'pass',y:1959,cap:80,s:350,fast:1,p:500000,run:80000},
-  {id:'jumbo',n:'Gros-porteur',m:'air',k:'pass',y:1970,cap:300,s:425,fast:1,p:1500000,run:200000},
-  {id:'tgv',n:'Rame à grande vitesse',m:'rail',k:'pass',y:1985,s:135,fast:1,p:300000,run:39000,wc:60,mw:8,wp:30000,wr:5200,col:'#e8e8f0',elec:1}
+  {id:'bip',n:'Biplan postal',m:'air',k:'pass',y:1920,cap:6,s:150,p:60000,run:12000},
+  {id:'dc3',n:'Bimoteur de ligne',m:'air',k:'pass',y:1936,cap:28,s:280,p:180000,run:30000},
+  {id:'acargo',n:'Avion cargo',m:'air',k:'cargo',y:1950,cap:20,s:300,p:220000,run:40000},
+  {id:'cara',n:'Biréacteur moyen-courrier',m:'air',k:'pass',y:1959,cap:80,s:700,p:500000,run:80000},
+  {id:'jumbo',n:'Gros-porteur',m:'air',k:'pass',y:1970,cap:300,s:850,p:1500000,run:200000},
+  {id:'tgv',n:'Rame à grande vitesse',m:'rail',k:'pass',y:1985,s:270,p:300000,run:39000,wc:60,mw:8,wp:30000,wr:5200,col:'#e8e8f0',elec:1}
 ];
 const VM=Object.fromEntries(VEH.map(v=>[v.id,v]));
 // Classes de marchandises : chaque wagon / carrosserie ne transporte qu'une classe
@@ -289,8 +291,12 @@ const CLS_OF={wheat:'vrac',coal:'vrac',iron:'vrac',wood:'plateau',planks:'platea
 const clsOf=t=>t==='pass'?'pass':CLS_OF[t];
 const clsAvail=()=>Object.keys(CLS).filter(c=>Object.keys(CLS_OF).some(t=>CLS_OF[t]===c&&cargoYear(t)<=ery()));
 const nWag=v=>VM[v.model].m==='rail'?(v.wg?v.wg.length:0):0;
-const capOf=v=>{const M=VM[v.model];return M.m==='rail'?nWag(v)*M.wc:M.cap};
-function capCls(v,c){const M=VM[v.model];if(M.m==='rail')return(v.wg||[]).filter(x=>x===c).length*M.wc;return(M.k==='pass'?'pass':v.body)===c?M.cap:0}
+// vitesse à l'écran : au-delà de 60 km/h, les véhicules sont dessinés plus lents (sinon trains rapides et avions traversent
+// la carte en un clin d'œil). Pour garder leur rendement, leur capacité est augmentée d'autant (spK = vitesse réelle / affichée).
+const effS=s=>s<=60?s:60*Math.pow(s/60,.45),spK=M=>Math.round(M.s/effS(M.s)*10)/10;
+const capM=M=>Math.round(M.cap*spK(M)),wcM=M=>Math.round(M.wc*spK(M));
+const capOf=v=>{const M=VM[v.model];return M.m==='rail'?nWag(v)*wcM(M):capM(M)};
+function capCls(v,c){const M=VM[v.model];if(M.m==='rail')return(v.wg||[]).filter(x=>x===c).length*wcM(M);return(M.k==='pass'?'pass':v.body)===c?capM(M):0}
 const loadCls=(v,c)=>v.cargo.reduce((s,b)=>s+(clsOf(b.t)===c?b.q:0),0);
 const vClasses=v=>{const M=VM[v.model];return M.k==='pass'?['pass']:M.m==='rail'?[...new Set(v.wg||[])]:[v.body||'couvert']};
 // Vieillissement : au-delà de la durée de vie, entretien +10 %/an et pannes de plus en plus fréquentes
@@ -1019,7 +1025,7 @@ const load=v=>v.cargo.reduce((s,b)=>s+b.q,0);
 // Paiement à la livraison finale : quantité × tarif × distance (gare d'origine → destination).
 // La recette est ensuite répartie entre les lignes et véhicules au prorata de la distance que chacun a parcourue.
 // avions et TGV : affichés moitié moins vite (lisibilité), la part du trajet faite à bord est payée double
-function fastBonus(c){let a=0,t=0;for(const k in c){t+=c[k];const v=G.vehs.find(x=>x.id===+k.split(':')[1]);if(v&&VM[v.model].fast)a+=c[k]}return t>0?1+a/t:1}
+function fastBonus(c){return 1} // 0.10.3 : la vitesse ralentie est compensée par la capacité (voir spK)
 function payLines(c,P){let D=0;for(const k in c)D+=c[k];if(D<=0)return;
   for(const k in c){const s=P*c[k]/D,[li,vi]=k.split(':').map(Number);const L=lineById(li);if(L){L.py+=s;L.pm=(L.pm||0)+s}const V=G.vehs.find(x=>x.id===vi);if(V)V.py+=s}}
 function arrive(v,l,st){const a=unloadAt(v,l,st),b=loadAt(v,l,st);v.wait=1.5+(a+b)*.02}
@@ -1382,7 +1388,7 @@ function updVeh(v,dt){
     v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg]);{const c=capOf(v);if(c>0){l.fs=(l.fs||0)+load(v)/c;l.fn=(l.fn||0)+1}}if(M.m==='rail'&&speed<=2)snd('whistle',9)}return}
   const lg=legOf(v,R);let k=v.k||0;while(k<lg.segL.length-1&&lg.cum[k+1]<=v.d)k++;v.k=k;
   const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
-  v.d+=Math.min(M.s,lim)*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))/12*dt;
+  v.d+=effS(Math.min(M.s,lim))*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))/12*dt;
   if(v.d>=lg.len){v.leg=(v.leg+1)%R.legs.length;v.d=0;v.k=0;v.st='load';setLg(v,null);const st=stById(lg.to);if(st){if(quaiTake(st))arrive(v,l,st);else{v.qw=st.id;v.wait=.3}}}
 }
 // tracé de l'étape en cours, gardé à part (non sauvegardé) pour que les changements d'itinéraire ne téléportent pas le véhicule
@@ -1703,7 +1709,7 @@ function drawVeh(v){const R=vehR(v);if(!R||!R.legs.length)return;const l=lineByI
     const rem={};for(const b of v.cargo){const c=clsOf(b.t);(rem[c]=rem[c]||[]).push([b.t,b.q])}
     (v.wg||[]).forEach((c,i)=>{const p=samplePos(R,leg,head-.72-.1-i*.64-.28);
       if(c==='pass'){piece(p,9,5.2,col,null,'#ffffffcc');return}
-      let t=null,q=rem[c];if(q&&q.length){t=q[0][0];let need=M.wc;while(q.length&&need>0){const take=Math.min(need,q[0][1]);q[0][1]-=take;need-=take;if(q[0][1]<=0)q.shift()}}
+      let t=null,q=rem[c];if(q&&q.length){t=q[0][0];let need=wcM(M);while(q.length&&need>0){const take=Math.min(need,q[0][1]);q[0][1]-=take;need-=take;if(q[0][1]<=0)q.shift()}}
       cargoPiece(p,9,5.2,c,t)});
   }else if(M.m==='sea'){const p=samplePos(R,leg,head-.4),big=M.cap>=150;ctx.save();ctx.translate(p.x*T,p.y*T);ctx.rotate(p.a);
     ctx.fillStyle='#ffffff55';ctx.beginPath();ctx.ellipse(-8,0,6,2.2,0,0,7);ctx.fill();
@@ -2100,7 +2106,7 @@ function renderView(keep){DIRTY=1;
     <div class="sec">Véhicules (${vs.length})</div>
     ${vs.map(x=>{const M=VM[x.model],ld=load(x),cap=capOf(x),age=ageOf(x),life=lifeOf(x),N=newestModel(M),old=age>life;
       const chips=M.m==='rail'?(M.k==='pass'?`<span>🚃 ${nWag(x)} / ${M.mw} wagons</span>`:(x.wg||[]).map((c,i)=>`<button class="chip" data-a="wcyc" data-id="${x.id}" data-i="${i}" title="${CLS[c].n}">${CLS[c].i}</button>`).join('')):(M.k==='cargo'?`<button class="chip" data-a="bcyc" data-id="${x.id}">${CLS[x.body||'couvert'].i} ${CLS[x.body||'couvert'].n}</button>`:'');
-      return`<div class="veh" style="${v.veh===x.id?'background:#33414e;border-radius:8px;padding-left:6px':''}"><div class="i"><b>${esc(M.n)}</b>
+      return`<div class="veh" style="${v.veh===x.id?'background:#33414e;border-radius:8px;padding-left:6px':''}"><div class="i">${vehSVG(M)}<b>${esc(M.n)}</b>
       <span class="sub">${BLOCK.has(x.id)?'⛔ en attente de voie libre · ':''}${x.bd?'🔧 en panne · ':''}${x.ww?'⏳ attend son chargement · ':''}${ld}/${cap} ${x.cargo.map(b=>CARGO[b.t].i).join('')} · ${fmt(x.py)} cette année</span>
       <span class="sub" style="display:block;color:${old?'var(--bad)':age>life*.8?'#ffcf7a':'var(--mut)'}">${Math.floor(age)} an(s) / ${life}${old?' · usé : entretien +'+Math.round((oldF(x)-1)*100)+' %, pannes':''}</span>
       ${chips?`<div class="wag">${M.m==='rail'?`<button class="btn s sm" data-a="wag" data-id="${x.id}" data-d="-1" ${nWag(x)<=1?'disabled':''}>−</button>`:''}${chips}${M.m==='rail'?`<button class="btn s sm" data-a="wag" data-id="${x.id}" data-d="1" ${nWag(x)>=M.mw?'disabled':''}>+ ${fmtS(M.wp)}</button>`:''}</div>`:''}
@@ -2110,7 +2116,7 @@ function renderView(keep){DIRTY=1;
     <div class="sec">Acheter</div>
     ${l.mode==='rail'&&S.full?`<p class="warn">⛔ Voie pleine (« ${RAILL[S.full.lvl||1].n} » : ${railCap(S.full)} train(s) max). Améliorez-la pour ajouter un train. <button class="btn s sm" data-a="olink" data-id="${S.full.id}">Améliorer</button></p>`:''}
     ${models.map(M=>{const rail=M.m==='rail',w=rail?Math.min(3,M.mw):0,price=M.p+w*(M.wp||0),u=M.k==='pass'?'places':'unités';
-      return`<div class="veh"><div class="i"><b>${M.k==='pass'?'👤':'📦'} ${esc(M.n)}${M.elec?' ⚡':''}</b><span class="sub">${rail?`${M.wc} ${u}/wagon · ${M.mw} wagons max`:`${M.cap} ${u}`} · ${M.s} km/h · entretien ${fmt(M.run)}/an</span></div><button class="btn sm" data-a="${M.k==='cargo'?'buyp':'buy'}" data-id="${l.id}" data-m="${M.id}" ${rail&&S.full?'disabled':''}>${fmtS(price)}${rail?'<br><small>+3 wagons</small>':''}</button></div>`}).join('')}
+      return`<div class="veh"><div class="i">${vehSVG(M)}<b>${M.k==='pass'?'👤':'📦'} ${esc(M.n)}${M.elec?' ⚡':''}</b><span class="sub">${rail?`${wcM(M)} ${u}/wagon · ${M.mw} wagons max`:`${capM(M)} ${u}`} · ${M.s} km/h${spK(M)>1.05?` <span title="dessiné moins vite, capacité augmentée d’autant">(×${String(spK(M)).replace('.',',')})</span>`:''} · entretien ${fmt(M.run)}/an</span></div><button class="btn sm" data-a="${M.k==='cargo'?'buyp':'buy'}" data-id="${l.id}" data-m="${M.id}" ${rail&&S.full?'disabled':''}>${fmtS(price)}${rail?'<br><small>+3 wagons</small>':''}</button></div>`}).join('')}
     <div class="btns"><button class="btn d" data-a="dline" data-id="${l.id}">Supprimer la ligne</button></div>`;
   }
   else if(v.k==='buy'){const l=lineById(v.line),M=VM[v.model];if(!l||!M){closeSheet();return}const cs=clsAvail();if(!cs.includes(lastCls))lastCls=cs[0];
@@ -2727,6 +2733,30 @@ addEventListener('keydown',e=>{if(!G||e.ctrlKey||e.metaKey||e.altKey)return;cons
   else if(k==='m'){openView({k:'menu'})}else if(k==='e'){openView({k:'goals'})}else if(k==='t'){openView({k:'lines'})}
   else return;DIRTY=1});
 const KEYHELP='Clavier : V voir · G gare · R route · F rail · L ligne · Espace pause · 1 à 4 vitesse · flèches et molette pour se déplacer · + / − zoom · C calques · T gestion · E étapes · M menu · Échap fermer.';
+// ====================== PETITES IMAGES DES VÉHICULES (0.10.3 essai) ======================
+// Dessins vectoriels simples, générés selon le mode, l'usage et l'époque du modèle (aucun fichier image).
+function vehSVG(M){const c=M.col||(M.k==='pass'?'#c8553d':'#4a6b8a'),y=M.y,W2=72,H2=30,wheel=(x,yy,r=3.4)=>`<circle cx="${x}" cy="${yy}" r="${r}" fill="#222"/><circle cx="${x}" cy="${yy}" r="${r*.4}" fill="#999"/>`;
+  let g='';
+  if(M.m==='road'){
+    if(M.k==='cargo'&&y<1900)g=`<path d="M6 18 Q10 8 16 9 L20 17 Z" fill="#7a5230"/><rect x="5" y="10" width="4" height="9" fill="#7a5230"/><line x1="20" y1="16" x2="30" y2="16" stroke="#5a3a20" stroke-width="2"/><rect x="30" y="9" width="30" height="9" rx="1" fill="#a87a4a"/><rect x="30" y="6" width="30" height="3" fill="#8a5a2a"/>${wheel(45,21,5)}${wheel(14,24,2)}${wheel(9,24,2)}`;
+    else if(M.k==='pass'&&y<1900)g=`<path d="M5 18 Q9 8 15 9 L19 17 Z" fill="#5a3a20"/><line x1="19" y1="16" x2="27" y2="16" stroke="#3a2a10" stroke-width="2"/><rect x="27" y="5" width="36" height="15" rx="3" fill="${c}"/><rect x="31" y="8" width="8" height="6" fill="#dfe8ee"/><rect x="43" y="8" width="8" height="6" fill="#dfe8ee"/><rect x="54" y="8" width="6" height="6" fill="#dfe8ee"/>${wheel(34,23,4.5)}${wheel(56,23,4.5)}`;
+    else if(M.k==='pass')g=`<rect x="6" y="6" width="60" height="16" rx="4" fill="${c}"/><rect x="10" y="9" width="44" height="6" fill="#dfe8ee"/><rect x="57" y="9" width="7" height="9" fill="#dfe8ee"/>${wheel(18,23)}${wheel(54,23)}`;
+    else{const semi=M.cap>=40;g=`<rect x="${semi?4:14}" y="5" width="${semi?44:34}" height="15" fill="#e8e2d0"/><rect x="${semi?50:50}" y="8" width="16" height="12" rx="2" fill="${c}"/><rect x="58" y="10" width="6" height="5" fill="#dfe8ee"/>${wheel(semi?12:22,23)}${semi?wheel(22,23):''}${wheel(58,23)}`}}
+  else if(M.m==='rail'){
+    if(M.id==='tgv')g=`<path d="M4 20 L4 10 Q4 7 8 7 L52 7 Q66 8 70 20 Z" fill="#e8e8f0"/><rect x="4" y="15" width="62" height="2" fill="#3a5aa8"/><path d="M54 8 Q63 9 67 15 L56 15 Z" fill="#334"/><rect x="10" y="9" width="36" height="4" fill="#334"/>${wheel(14,22,2.6)}${wheel(24,22,2.6)}${wheel(48,22,2.6)}${wheel(58,22,2.6)}`;
+    else if(M.elec)g=`<rect x="6" y="8" width="60" height="13" rx="2" fill="${c}"/><rect x="10" y="10" width="8" height="5" fill="#dfe8ee"/><rect x="54" y="10" width="8" height="5" fill="#dfe8ee"/><path d="M28 8 L34 2 L40 8" fill="none" stroke="#333" stroke-width="1.2"/><line x1="26" y1="2" x2="42" y2="2" stroke="#333"/>${wheel(16,23,3)}${wheel(26,23,3)}${wheel(46,23,3)}${wheel(56,23,3)}`;
+    else if(y>=1930)g=`<rect x="6" y="8" width="60" height="13" rx="3" fill="${c}"/><rect x="8" y="10" width="7" height="5" fill="#dfe8ee"/><rect x="57" y="10" width="7" height="5" fill="#dfe8ee"/><rect x="20" y="11" width="32" height="2" fill="#0003"/>${wheel(16,23,3)}${wheel(26,23,3)}${wheel(46,23,3)}${wheel(56,23,3)}`;
+    else g=`<rect x="8" y="9" width="34" height="11" rx="5" fill="#2a2a2a"/><rect x="14" y="3" width="5" height="7" fill="#2a2a2a"/><rect x="42" y="5" width="14" height="15" fill="${c}"/><rect x="45" y="8" width="6" height="5" fill="#dfe8ee"/><path d="M4 21 L8 15 L8 21 Z" fill="#555"/><circle cx="16" cy="1" r="2" fill="#bbb8"/>${wheel(16,23,4)}${wheel(28,23,4)}${wheel(48,23,3)}<rect x="58" y="11" width="12" height="9" fill="${M.k==='pass'?'#7a3a2a':'#5a4a3a'}"/>`}
+  else if(M.m==='sea'){
+    if(y<1870&&M.k==='cargo')g=`<path d="M4 18 L66 18 L60 25 L10 25 Z" fill="#7a5230"/><line x1="34" y1="2" x2="34" y2="18" stroke="#5a3a20" stroke-width="1.5"/><path d="M35 3 L52 16 L35 16 Z" fill="#efe6cf"/><path d="M33 4 L20 16 L33 16 Z" fill="#e6dcc0"/>`;
+    else if(M.id==='hydro')g=`<path d="M6 16 L60 16 Q68 16 68 19 L10 21 Z" fill="${c}"/><rect x="20" y="10" width="30" height="6" rx="2" fill="#f4f6f8"/><rect x="24" y="11" width="22" height="3" fill="#3a5a7a"/><line x1="14" y1="21" x2="14" y2="26" stroke="#555" stroke-width="1.5"/><line x1="56" y1="20" x2="56" y2="26" stroke="#555" stroke-width="1.5"/>`;
+    else if(M.id==='pcont')g=`<path d="M3 17 L68 17 L62 25 L8 25 Z" fill="#2a4a6a"/>${[0,1,2,3,4,5].map(i=>`<rect x="${12+i*7}" y="${i%2?9:11}" width="6" height="${i%2?8:6}" fill="${['#c84a3a','#3a8a5a','#d8a030','#4a6ab0','#c84a3a','#3a8a5a'][i]}"/>`).join('')}<rect x="56" y="6" width="8" height="11" fill="#f4f6f8"/>`;
+    else g=`<path d="M3 17 L68 17 L62 25 L8 25 Z" fill="${M.k==='pass'?'#f4f1ea':'#3a3a3a'}"/><rect x="18" y="10" width="34" height="7" fill="${M.k==='pass'?'#f4f1ea':'#c8b89a'}" stroke="#0002"/>${M.k==='pass'?[0,1,2,3,4].map(i=>`<rect x="${21+i*6}" y="12" width="3" height="3" fill="#3a5a7a"/>`).join(''):''}<rect x="${y<1930?32:50}" y="${y<1930?2:5}" width="5" height="${y<1930?8:5}" fill="${y<1930?'#2a2a2a':'#c84a3a'}"/><rect x="3" y="17" width="65" height="1.5" fill="${c}"/>`}
+  else{
+    if(y<1930)g=`<rect x="14" y="12" width="40" height="5" rx="2" fill="${c}"/><rect x="24" y="4" width="22" height="3" fill="#d8d2c0"/><rect x="24" y="20" width="22" height="3" fill="#d8d2c0"/><line x1="28" y1="7" x2="28" y2="20" stroke="#555"/><line x1="42" y1="7" x2="42" y2="20" stroke="#555"/><rect x="8" y="10" width="6" height="9" fill="#888"/><rect x="54" y="11" width="8" height="2" fill="${c}"/>${wheel(30,26,2)}`;
+    else if(y<1955)g=`<rect x="8" y="12" width="56" height="6" rx="3" fill="#dfe4ea"/><rect x="26" y="8" width="24" height="14" rx="2" fill="#c8ced6"/><circle cx="30" cy="10" r="3" fill="#555"/><circle cx="46" cy="10" r="3" fill="#555"/><path d="M62 12 L68 6 L68 15 Z" fill="${c}"/><rect x="12" y="14" width="40" height="1.5" fill="${c}"/>`;
+    else g=`<path d="M4 15 Q4 11 10 11 L62 11 Q70 12 70 15 Q70 18 62 19 L10 19 Q4 19 4 15 Z" fill="#f4f6f8"/><path d="M28 15 L44 15 L36 27 Z" fill="#c8ced6"/><path d="M58 11 L66 3 L68 11 Z" fill="${c}"/><rect x="12" y="13" width="40" height="1.5" fill="${c}"/>${M.cap>=200?'<path d="M10 11 Q14 7 22 8 L22 11 Z" fill="#dfe4ea"/>':''}`}
+  return`<svg class="vimg" viewBox="0 0 ${W2} ${H2}" width="${W2}" height="${H2}" aria-hidden="true">${g}</svg>`}
 // ====================== SAUVEGARDE ======================
 function serialize(){return JSON.stringify({...G,savedAt:Date.now()})}
 function migrate(o){
@@ -2832,7 +2862,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
