@@ -160,7 +160,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.8.10'; // remplacé par build.py
+const VER_TXT='0.8.11'; // remplacé par build.py
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
   pass:{n:'Passagers',i:'👤',r:3.5,c:'#e8e8e8'},
@@ -188,34 +188,34 @@ const ERAS=[
 ];
 // yr = année d'apparition du type
 const IND={
-  forest:{n:'Exploitation forestière',i:'🌲',c:'#3f6e37',out:'wood',base:30,yr:1850},
+  forest:{n:'Exploitation forestière',i:'🌲',c:'#3f6e37',out:'wood',base:18,yr:1850},
   saw:{n:'Scierie',i:'🪚',c:'#9b7240',in:['wood'],out:'planks',yr:1850},
-  field:{n:'Champ de blé',i:'🌾',c:'#c9b046',out:'wheat',base:30,yr:1850},
+  field:{n:'Champ de blé',i:'🌾',c:'#c9b046',out:'wheat',base:18,yr:1850},
   bakery:{n:'Boulangerie',i:'🥖',c:'#d68a4a',in:['wheat'],out:'bread',yr:1850},
-  garden:{n:'Maraîcher',i:'🥬',c:'#5aa04a',out:'veg',base:25,yr:1850},
-  coal:{n:'Mine de charbon',i:'⛏️',c:'#4d4d4d',out:'coal',base:30,yr:1875,res:[30000,70000]},
-  iron:{n:'Mine de fer',i:'⛏️',c:'#99583a',out:'iron',base:30,yr:1875,res:[30000,70000]},
+  garden:{n:'Maraîcher',i:'🥬',c:'#5aa04a',out:'veg',base:15,yr:1850},
+  coal:{n:'Mine de charbon',i:'⛏️',c:'#4d4d4d',out:'coal',base:20,yr:1875,res:[30000,70000]},
+  iron:{n:'Mine de fer',i:'⛏️',c:'#99583a',out:'iron',base:20,yr:1875,res:[30000,70000]},
   steel:{n:'Aciérie',i:'🔥',c:'#6d7a88',in:['coal','iron'],out:'steel',yr:1875},
   toolw:{n:'Fabrique d’outils',i:'🛠️',c:'#56708a',in:['steel','planks'],out:'tools',yr:1875},
-  ranch:{n:'Élevage',i:'🐄',c:'#8fa45a',out:'cattle',base:25,yr:1875},
+  ranch:{n:'Élevage',i:'🐄',c:'#8fa45a',out:'cattle',base:15,yr:1875},
   abattoir:{n:'Abattoir',i:'🔪',c:'#a04a4a',in:['cattle'],out:'meat',yr:1875},
-  sheep:{n:'Bergerie',i:'🐑',c:'#b8b49a',out:'wool',base:25,yr:1900},
+  sheep:{n:'Bergerie',i:'🐑',c:'#b8b49a',out:'wool',base:15,yr:1900},
   mill:{n:'Filature',i:'🧵',c:'#8a5a9a',in:['wool'],out:'clothes',yr:1900},
-  oil:{n:'Puits de pétrole',i:'🛢️',c:'#2e2e3a',out:'oil',base:40,yr:1930,res:[50000,120000]},
+  oil:{n:'Puits de pétrole',i:'🛢️',c:'#2e2e3a',out:'oil',base:25,yr:1930,res:[50000,120000]},
   refin:{n:'Raffinerie',i:'🏭',c:'#7a6a3a',in:['oil'],out:'fuel',yr:1930},
   chem:{n:'Usine chimique',i:'⚗️',c:'#3a8a8a',in:['oil'],out:'plastic',yr:1955},
   appl:{n:'Usine d’électroménager',i:'🔌',c:'#5a6ab0',in:['steel','plastic'],out:'appl',yr:1955}
 };
 // Route : un véhicule. Rail : une locomotive + des wagons (wc places par wagon, mw wagons max, wp prix, wr entretien/an)
 const VEH=[
-  {id:'dili',n:'Diligence',m:'road',k:'pass',y:1850,cap:8,s:14,p:6000,run:1200},
-  {id:'char',n:'Charrette',m:'road',k:'cargo',y:1850,cap:8,s:11,p:5000,run:900},
+  {id:'dili',n:'Diligence',m:'road',k:'pass',y:1850,cap:10,s:14,p:6000,run:1200},
+  {id:'char',n:'Charrette',m:'road',k:'cargo',y:1850,cap:12,s:13,p:5000,run:900},
   {id:'omni',n:'Omnibus à moteur',m:'road',k:'pass',y:1905,cap:20,s:30,p:18000,run:3000},
-  {id:'cam1',n:'Camion à chaîne',m:'road',k:'cargo',y:1910,cap:12,s:25,p:15000,run:2500},
-  {id:'cam2',n:'Camion',m:'road',k:'cargo',y:1930,cap:18,s:55,p:30000,run:4500},
+  {id:'cam1',n:'Camion à chaîne',m:'road',k:'cargo',y:1910,cap:18,s:25,p:15000,run:2500},
+  {id:'cam2',n:'Camion',m:'road',k:'cargo',y:1930,cap:26,s:55,p:30000,run:4500},
   {id:'car',n:'Autocar',m:'road',k:'pass',y:1935,cap:35,s:60,p:35000,run:5000},
   {id:'bus',n:'Bus moderne',m:'road',k:'pass',y:1965,cap:60,s:90,p:70000,run:9000},
-  {id:'semi',n:'Semi-remorque',m:'road',k:'cargo',y:1965,cap:30,s:85,p:65000,run:8500},
+  {id:'semi',n:'Semi-remorque',m:'road',k:'cargo',y:1965,cap:40,s:85,p:65000,run:8500},
   {id:'tvap',n:'Locomotive vapeur voyageurs',m:'rail',k:'pass',y:1850,s:40,p:30000,run:6000,wc:20,mw:4,wp:6000,wr:1000,col:'#262626'},
   {id:'fvap',n:'Locomotive vapeur marchandises',m:'rail',k:'cargo',y:1850,s:35,p:28000,run:5500,wc:15,mw:5,wp:5000,wr:900,col:'#262626'},
   {id:'exp',n:'Express vapeur',m:'rail',k:'pass',y:1895,s:80,p:70000,run:11000,wc:30,mw:6,wp:9000,wr:1500,col:'#1f3a5a'},
@@ -427,7 +427,7 @@ function reveal(){for(let p=0;p<PN*PN;p++)if(G.gen[p])ensureTer(p);for(let p=0;p
 function newGame(seed,diff,map){
   seed=seed||((Math.random()*1e9)|0);diff=DIFFS[diff]?diff:'normal';
   const m0=DIFFS[diff].m,par=Array(PN*PN).fill(0);START.forEach(p=>par[p]=1);
-  G={v:7,wv:2,junc:[],diff,seed,map:resolveMap(map),month:0,mt:0,money:m0,loan:0,towns:[],inds:[],gen:{},stations:[],links:[],lines:[],vehs:[],nid:1,par,
+  G={v:7,wv:2,bal:1,junc:[],diff,seed,map:resolveMap(map),month:0,mt:0,money:m0,loan:0,towns:[],inds:[],gen:{},stations:[],links:[],lines:[],vehs:[],nid:1,par,
      goal:0,tokens:0,bought:0,del:{},neg:0,ct:{offers:[],active:[],done:0,fail:0},ev:[],fin:{inc:0,exp:0,lInc:0,lExp:0,hist:[m0]}};
   initTerrain(seed);PC.clear();reveal();
   afterLoad();activateIndustries(true);
@@ -876,7 +876,9 @@ function unloadAt(v,l,st){
 }
 function loadAt(v,l,st){
   let moved=0;const others=l.stops.filter(id=>id!==st.id).map(stById).filter(Boolean),cl=vClasses(v);
-  const types=Object.keys(st.pool).filter(t=>(st.pool[t]||0)>=1&&cl.includes(clsOf(t)));
+  // réglage de la ligne pour cet arrêt : 1 = prioritaire, -1 = ne pas charger
+  const P=(l.pri&&l.pri[st.id])||{};
+  const types=Object.keys(st.pool).filter(t=>(st.pool[t]||0)>=1&&cl.includes(clsOf(t))&&P[t]!==-1);
   types.sort((a,b)=>(st.pool[b]||0)-(st.pool[a]||0));
   const okOf=t=>{const hHere=Hof(st,t),store=!hasOut(st,t);
     // production locale : vers tout arrêt utile ; stock d'entrepôt : seulement vers un arrêt plus proche de la destination.
@@ -884,6 +886,8 @@ function loadAt(v,l,st){
     return o=>{const thr=(o===st.id||!st.wh)?Infinity:hHere;return others.some(O=>{const h=Hof(O,t);return h<thr&&(h<H_STORE||store)})}};
   const take=(t,q)=>{for(const g of takeLots(st,t,q,okOf(t))){moved+=g.q;
       const ex=v.cargo.find(b=>b.t===t&&b.from===st.id&&b.o===g.o);if(ex){ex.c=mergeC(ex.c||{},ex.q,g.c,g.q);ex.q+=g.q}else v.cargo.push({t,q:g.q,from:st.id,o:g.o,c:Object.assign({},g.c)})}};
+  // marchandises prioritaires : elles prennent d'abord toute la place disponible
+  for(const t of types)if(P[t]===1){const c=clsOf(t),free=capCls(v,c)-loadCls(v,c);if(free>0)take(t,free)}
   // 1er passage : place partagée entre marchandises d'une même famille, au prorata du stock (un gros tas de bois n'empêche plus d'emporter les planches)
   const tot={};for(const t of types){const c=clsOf(t);tot[c]=(tot[c]||0)+st.pool[t]}
   const free0={};for(const t of types){const c=clsOf(t);if(free0[c]===undefined)free0[c]=capCls(v,c)-loadCls(v,c)}
@@ -944,7 +948,8 @@ function monthly(){
     // Difficile et Magnat : une industrie délaissée 20 ans peut fermer
     d.uns=sts.length?0:(d.uns||0)+1;if(DF().bk&&year()>=1870&&d.uns>240&&Math.random()<.005){closeInd(d,'faute de clients');continue}
     if(!D.in){
-      if(sts.length&&sts.every(s=>(s.pool[D.out]||0)<120))d.rate=Math.min(D.base*5,d.rate*1.04+.5);
+      // la capacité ne grandit que si le quai a été vidé (moins d'un mois de production en attente)
+      if(sts.length&&sts.every(s=>(s.pool[D.out]||0)<Math.max(15,out*2)))d.rate=Math.min(D.base*5,d.rate*1.03+.3);
       else if(!sts.length)d.rate=Math.max(D.base,d.rate*.98);
     }
   }
@@ -1065,7 +1070,7 @@ function alerts(){const a=[],served=servedSet();
     if(vs.length&&G.month-(l.born??0)>18&&(l.ply||0)-cost<0)a.push({i:'📉',t:`${l.name} perd ${fmt(cost-(l.ply||0))} par an`,a:'oline',id:l.id});
     const b=vs.filter(x=>BLOCK.has(x.id)).length;if(b)a.push({i:'⛔',t:`${l.name} : ${b} train(s) bloqué(s), voie pleine`,a:'oline',id:l.id});
     if(S.jam)a.push({i:'🚦',t:`${l.name} : circulation dense`,a:'oline',id:l.id});
-    if(vs.length){const bad=lineFlows(l).filter(f=>!f.ok);if(bad.length)a.push({i:'🚫',t:`${l.name} : ${bad.map(f=>CARGO[f.t].i).join('')} sans acheteur sur la ligne`,a:'oline',id:l.id})}
+    if(vs.length){const bad=lineFlows(l).filter(f=>!f.ok&&f.pr!==-1);if(bad.length)a.push({i:'🚫',t:`${l.name} : ${bad.map(f=>CARGO[f.t].i).join('')} sans acheteur sur la ligne`,a:'oline',id:l.id})}
     const o=vs.filter(x=>ageOf(x)>lifeOf(x)).length;if(o&&!l.auto)a.push({i:'🔧',t:`${l.name} : ${o} véhicule(s) usé(s)`,a:'oline',id:l.id})}
   for(const s of G.stations){const t=Object.keys(s.pool).find(t=>t!=='pass'&&s.pool[t]>=(s.wh?1800:450));if(t)a.push({i:'📦',t:`${s.name} : quai saturé (${Math.floor(s.pool[t])} ${CARGO[t].i})`,a:'ost',id:s.id})}
   for(const d of G.inds)if(d.on&&d.res!==undefined&&d.res<d.res0*.15)a.push({i:'⛏️',t:`${d.name} bientôt épuisée`,a:'oind',id:d.id});
@@ -1156,7 +1161,7 @@ function vehPos(v){const R=vehR(v);if(!R||!R.legs.length)return null;return samp
 // Rail : par tronçon (la capacité des voies est gérée à part, train par train).
 const CELL=4,POS=new WeakMap();
 function tilePos(L){let m=POS.get(L.path);if(!m){m=new Map();L.path.forEach(([x,y],i)=>m.set(y*W+x,i));POS.set(L.path,m)}return m}
-const cellCap=(L,c)=>Math.min(CELL,L.path.length-c*CELL)/4*WID[widthOf(L)].cap; // même densité qu'avant : 1 véhicule par 4 cases et par voie
+const cellCap=(L,c)=>Math.min(CELL,L.path.length-c*CELL)/3*WID[widthOf(L)].cap; // 1 véhicule par 3 cases et par voie (0.8.10 : 4 avant)
 let CELLF=new Map();
 function computeTraffic(){
   const cnt=new Map(),cc=new Map();
@@ -1590,18 +1595,21 @@ function destOf(out){const a=[];if(GOOD_Y[out])a.push('les villes qui en ont bes
 function chainLine(k){const D=IND[k];return D.in?`${D.i} <b>${D.n}</b> : ${D.in.map(ci).join(' + ')} → ${ci(D.out)}`:`${D.i} <b>${D.n}</b> → ${ci(D.out)}`}
 // pour chaque gare de la ligne : ce qu'elle produit (industries desservies, stock à quai) et où la ligne l'emmène
 function lineFlows(l){const out=[],seen=new Set();
-  for(const id of l.stops){const st=stById(id);if(!st)continue;const ts=new Set();
-    st.ci.forEach(i=>{const d=G.inds[i];if(d&&d.on&&(d.prod>0||!IND[d.type].in))ts.add(IND[d.type].out)});Object.keys(st.pool).forEach(t=>{if(t!=='pass'&&st.pool[t]>=1&&!st.wh)ts.add(t)});
+  for(const id of l.stops){const st=stById(id);if(!st)continue;const ts=new Set(),own=new Set();
+    st.ci.forEach(i=>{const d=G.inds[i];if(d&&d.on&&(d.prod>0||!IND[d.type].in)){ts.add(IND[d.type].out);own.add(IND[d.type].out)}});Object.keys(st.pool).forEach(t=>{if(t!=='pass'&&st.pool[t]>=1)ts.add(t)});
     for(const t of ts){if(t==='pass'||cargoYear(t)>ery()||seen.has(id+t))continue;seen.add(id+t);
-      const D=destOnLine(l,st,t),to=esc(stById(D.to)?.name||'?'),other=hasOut(st,t)&&D.h>=H_STORE;
+      const D=destOnLine(l,st,t),to=esc(stById(D.to)?.name||'?'),other=hasOut(st,t)&&D.h>=H_STORE,pr=(l.pri&&l.pri[id]&&l.pri[id][t])||0,q=Math.floor(st.pool[t]||0);
       let txt,ok=true;
+      if(st.wh&&!own.has(t)){const hh=Hof(st,t);txt=D.h<hh?`→ stock de l’entrepôt (${q}), repart vers ${to}`:`stock de l’entrepôt (${q}) : aucun arrêt de la ligne ne le rapproche d’un acheteur`;out.push({t,from:st.name,sid:id,txt,ok,pr});continue}
       if(D.h===0)txt=`→ livrées à ${to}`;
       else if(D.h<H_STORE)txt=`→ par l’entrepôt de ${to}, vers un destinataire plus loin`;
       else if(other){txt='→ partent par une autre ligne de cette gare'}
       else if(D.h===H_STORE){ok=false;txt=`→ stockées à ${to} : aucun acheteur sur la ligne (pas de recette). Acheteurs : ${destOf(t)}.`}
       else{ok=false;txt=`aucun acheteur sur la ligne : elles restent à quai. Acheteurs : ${destOf(t)}.`}
-      out.push({t,from:st.name,txt,ok})}}
+      if(q)txt+=` · ${q} à quai`;
+      out.push({t,from:st.name,sid:id,txt,ok,pr})}}
   return out}
+const PRI_TXT={0:'Auto',1:'⭐ Priorité','-1':'🚫 Ignorer'};
 function renderView(keep){
   if(!view)return;const sc=sheet.scrollTop;let h='';const v=view;
   if(v.k==='station'){const s=stById(v.id);if(!s){closeSheet();return}
@@ -1721,7 +1729,7 @@ function renderView(keep){
     <div class="row"><span>Année passée : recette − entretien</span><span class="r">${fmt(l.ply||0)} − ${fmt(cost)} = <b style="color:var(${marg>=0?'--good':'--bad'})">${fmt(marg)}</b></span></div>
     ${l.hq||l.lhq?`<div class="row"><span>📦 Apporté aux entrepôts</span><span class="r">${fmtN(l.hq||0)} cette année · ${fmtN(l.lhq||0)} l’an passé</span></div>`:''}
     <p class="sub">La recette d’une livraison est partagée entre toutes les lignes qui l’ont transportée, au prorata de leur distance.</p>
-    ${(()=>{const F=lineFlows(l);return F.length?`<div class="sec">Marchandises</div>${F.map(f=>`<div class="row"><span>${ci(f.t)} · ${esc(f.from)}<br><span class="sub">${f.txt}</span></span><span class="r">${f.ok?'✅':'⚠️'}</span></div>`).join('')}`:''})()}
+    ${(()=>{const F=lineFlows(l);return F.length?`<div class="sec">Marchandises</div>${F.map(f=>`<div class="row"><span>${f.ok?'':'⚠️ '}${ci(f.t)} · ${esc(f.from)}<br><span class="sub">${f.txt}</span></span><button class="btn s sm" data-a="lpri" data-id="${l.id}" data-s="${f.sid}" data-t="${f.t}">${PRI_TXT[f.pr]}</button></div>`).join('')}<p class="sub">Chargement à chaque arrêt : « Auto » partage la place selon les quantités en attente ; « ⭐ Priorité » remplit d’abord avec cette marchandise ; « 🚫 Ignorer » ne la charge pas à cet arrêt.</p>`:''})()}
     <div class="sec">Réglages</div>
     <div class="row"><span>Attendre au départ (arrêt 1)</span><span class="seg" style="margin:0">${[[0,'Non'],[.5,'50 %'],[1,'Plein']].map(([x,t])=>`<button class="${ml===x?'on':''}" data-a="lmin" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
     <div class="row"><span>Renouveler les véhicules usés</span><span class="seg" style="margin:0">${[[0,'Non'],[1,'Auto']].map(([x,t])=>`<button class="${(l.auto||0)===x?'on':''}" data-a="lauto" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
@@ -1853,7 +1861,7 @@ function renderView(keep){
     <div class="btns"><button class="btn s" data-a="save">💾 Sauvegarder</button><button class="btn s" data-a="export">Exporter</button><button class="btn s" data-a="import">Importer</button></div>
     <p class="sub">${cloud.ok?'☁️ Sauvegarde en ligne active (chaque année de jeu et à chaque 💾) : reprenez sur un autre appareil.':'Sauvegarde sur cet appareil uniquement.'}</p>
     <div class="btns"><button class="btn" data-a="home">🏠 Accueil</button><button class="btn d" data-a="newgame">Nouvelle partie</button></div>
-    <p class="sub">${esc(mapTitle())} · difficulté ${DF().n} · version 0.8.10</p>`;
+    <p class="sub">${esc(mapTitle())} · difficulté ${DF().n} · version 0.8.11</p>`;
   }
   else if(v.k==='help'){
     h=`<div class="sh-h"><h3>Comment jouer</h3><button class="x" data-a="close">✕</button></div>
@@ -1934,6 +1942,9 @@ const ACT={
   wcyc:d=>cycWag(+d.id,+d.i),bcyc:d=>cycBody(+d.id),
   repl:d=>replaceVeh(+d.id),
   lmin:d=>{const l=lineById(+d.id);if(l){l.minLoad=+d.v;renderView(true)}},
+  lpri:d=>{const l=lineById(+d.id);if(!l)return;const sid=+d.s;l.pri=l.pri||{};const P=l.pri[sid]||(l.pri[sid]={});const c=P[d.t]||0,n=c===0?1:c===1?-1:0;
+    if(n===1)for(const k in P)if(P[k]===1)delete P[k]; // une seule priorité par arrêt
+    if(n)P[d.t]=n;else delete P[d.t];if(!Object.keys(P).length)delete l.pri[sid];renderView(true)},
   lauto:d=>{const l=lineById(+d.id);if(l){l.auto=+d.v;renderView(true)}},
   editl:d=>{const l=lineById(+d.id);if(!l)return;draft={stops:l.stops.slice(),mode:l.mode,edit:l.id};if(mode==='line')mode='view';setMode('line')},
   dclr:()=>{if(draft){draft.stops=[];renderView(true)}},
@@ -2085,6 +2096,8 @@ function deserialize(s){
   let o=JSON.parse(s);if(!o||![2,3,4,5,6,7].includes(o.v)||!o.seed||!Array.isArray(o.towns)||!Array.isArray(o.par))throw new Error('bad');
   o=migrate(o);if(o.map&&!/^fr:/.test(o.map))o.map=resolveMap(o.map);G=o;G.gen=G.gen||{};G.junc=G.junc||[];G.ct=G.ct||{offers:[],active:[],done:0,fail:0};G.ev=G.ev||[];buildTerrain();reveal();
   // largeurs : la 0.8.3 n'avait pas de « 4 voies » → ses 2×2, 2×3, 2×4 (4 à 6) deviennent 5 à 7 ; ancienne « voie express 2×2 » = revêtement + largeur
+  // 0.8.10 : production de départ réduite d'environ 40 % → on ramène les capacités déjà acquises dans le nouveau barème
+  if(!G.bal){for(const d of G.inds)if(!IND[d.type].in&&d.rate)d.rate=Math.max(IND[d.type].base,Math.min(IND[d.type].base*5,d.rate*.6));G.bal=1}
   if(!G.wv){for(const L of G.links)if(L.mode==='road'&&(L.w||1)>=4)L.w++;G.wv=2}
   for(const L of G.links)if(L.mode==='road'&&(L.lvl||1)>=5)L.w=Math.max(L.w||1,5);
   if(G.netFix){planarize();delete G.netFix;toast('Réseau converti en tronçons : chaque portion s’améliore désormais séparément.',true)}
@@ -2132,7 +2145,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},loadAt,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
