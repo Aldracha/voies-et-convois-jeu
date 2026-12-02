@@ -200,7 +200,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.10.3 essai'; // remplacé par build.py
+const VER_TXT='0.10.4 essai'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -1701,7 +1701,8 @@ function cargoPiece(p,len,h,c,t,front){const fill=t?CARGO[t].c:CLS[c]?.c||'#6b6b
   else if(c==='betail')piece(p,len,h,fill,front,'#00000055');
   else if(c==='vrac'){piece(p,len,h,CLS.vrac.c,front);if(t)piece(p,len-2.5,h-2.5,fill)}
   else piece(p,len,h,fill,front)}
-function drawVeh(v){const R=vehR(v);if(!R||!R.legs.length)return;const l=lineById(v.line),M=VM[v.model],col=l?l.color:'#fff';
+// véhicules qui attendent un quai : pas dessinés un par un (pile illisible), un compteur s'affiche sur la gare
+function drawVeh(v){if(v.qw)return;const R=vehR(v);if(!R||!R.legs.length)return;const l=lineById(v.line),M=VM[v.model],col=l?l.color:'#fff';
   const leg=v.leg%R.legs.length,head=v.st==='run'?v.d:0;
   if(M.m==='rail'){
     piece(samplePos(R,leg,head-.36),11.5,5.6,M.col,col);
@@ -1772,6 +1773,7 @@ function draw(){
   if(LAYER)drawLayerWorld();
   drawRivals();
   for(const v of G.vehs)drawVeh(v);
+  for(const [id,n] of QW){const s=stById(id);if(!s||!n)continue;const x=(s.x+1)*T,y=s.y*T-2;ctx.fillStyle='#e6503c';ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.fillText('+'+n,x,y+3)}
   for(let qy=vy0;qy<=vy1;qy++)for(let qx=vx0;qx<=vx1;qx++){const p=qy*PN+qx;if(G.par[p]||!parcelAdj(p))continue;
     ctx.fillStyle='rgba(11,18,24,.72)';ctx.fillRect(qx*P*T,qy*P*T,P*T,P*T)}
   ctx.strokeStyle='#f2b33d88';ctx.lineWidth=2/z;ctx.setLineDash([8/z,6/z]);
