@@ -182,7 +182,8 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.9.3'; // remplacé par build.py
+const VER_TXT='0.9.4'; // remplacé par build.py
+const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
   pass:{n:'Passagers',i:'👤',r:3.5,c:'#e8e8e8'},
@@ -357,6 +358,7 @@ let lastKind='road',lastLvl={road:0,rail:1},LM=new Map(),CONG=new Map(),CONGA=ne
 const year=()=>Y0+Math.floor(G.month/12);
 // progrès technique : chaque étape réussie avance de 2 ans les inventions, industries et besoins (30 ans au plus).
 // Le calendrier, lui, ne saute jamais : les véhicules roulent, vieillissent et rapportent au même rythme.
+let DIRTY=1; // un dessin est nécessaire (économie de batterie)
 const TECH_STEP=2,TECH_MAX=30;
 const techAdv=()=>G&&!G.techOff?Math.min(TECH_MAX,(G.goal||0)*TECH_STEP):0;
 const ery=()=>year()+techAdv();
@@ -974,8 +976,8 @@ function computeBlocked(){BLOCK=new Set();const cnt=new Map();
   TRAINS=cnt}
 // ====================== ÉCONOMIE ======================
 function earn(n){G.money+=n;G.fin.inc+=n}
-function spend(n){G.money-=n;G.fin.exp+=n}
-function can(n){if(G.money>=n)return true;toast('💸 Fonds insuffisants ('+fmt(n)+'). Empruntez dans les finances (touchez votre trésorerie).');return false}
+function spend(n){if(!G.sb)G.money-=n;G.fin.exp+=n}
+function can(n){if(G.sb||G.money>=n)return true;toast('💸 Fonds insuffisants ('+fmt(n)+'). Empruntez dans les finances (touchez votre trésorerie).');return false}
 const load=v=>v.cargo.reduce((s,b)=>s+b.q,0);
 // Paiement à la livraison finale : quantité × tarif × distance (gare d'origine → destination).
 // La recette est ensuite répartie entre les lignes et véhicules au prorata de la distance que chacun a parcourue.
@@ -1101,7 +1103,7 @@ function monthly(){
   let ren=0;for(const l of G.lines)if(l.auto)for(const v of G.vehs.filter(x=>x.line===l.id&&ageOf(x)>lifeOf(x)))if(replaceVeh(v.id,true))ren++;
   if(ren)toast(`🔄 ${ren} véhicule(s) renouvelé(s) automatiquement`);
   // faillite
-  if(G.money<0){G.neg=(G.neg||0)+1;
+  if(G.money<0&&!G.sb){G.neg=(G.neg||0)+1;
     if(DF().bk){if(G.neg>=12){G.over=1;speed=0;document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',x.dataset.s==='0'));openView({k:'over'});snd('lose',1)}
       else if(G.neg===1||G.neg%3===0)toast(`⚠️ Trésorerie négative depuis ${G.neg} mois : faillite au bout de 12 mois.`,true)}
     else if(G.neg===1)toast('⚠️ Trésorerie négative : empruntez ou réduisez vos dépenses.')}
@@ -1807,7 +1809,7 @@ addEventListener('pointerdown',()=>{if(OPTS.snd)sndCtx()},{once:true});
 const sheet=$('#sheet');
 sheet.addEventListener('pointerdown',()=>sheetTouch=performance.now());
 function openSheet(html){sheet.innerHTML='<div class="grip"></div>'+html;sheet.classList.add('open')}
-function closeSheet(){sheet.classList.remove('open');view=null;stPrev=null;if(build.path){build.path=null;build.b=null}}
+function closeSheet(){DIRTY=1;sheet.classList.remove('open');view=null;stPrev=null;if(build.path){build.path=null;build.b=null}}
 function openView(v){view=v;renderView()}
 function refresh(){if(view)renderView(true)}
 function destOf(out){const a=[];if(GOOD_Y[out])a.push('les villes qui en ont besoin');Object.values(IND).filter(x=>(x.in||[]).includes(out)).forEach(x=>a.push(x.n));return a.join(', ')}
@@ -1829,7 +1831,7 @@ function lineFlows(l){const out=[],seen=new Set();
       out.push({t,from:st.name,sid:id,txt,ok,pr})}}
   return out}
 const PRI_TXT={0:'Auto',1:'⭐ Priorité','-1':'🚫 Ignorer'};
-function renderView(keep){
+function renderView(keep){DIRTY=1;
   if(!view)return;const sc=sheet.scrollTop;let h='';const v=view;
   if(v.k==='station'){const s=stById(v.id);if(!s){closeSheet();return}
     const K=SK[s.kind],e=s.ext||0,r=radOf(s),links=G.links.filter(L=>L.a===s.id||L.b===s.id),lines=G.lines.filter(l=>l.stops.includes(s.id));
@@ -2021,6 +2023,7 @@ function renderView(keep){
     <p class="warn">La partie en cours sera remplacée.</p>
     <div class="btns"><button class="btn" data-a="ngo" data-d="${dk}" data-m="${mk}">Commencer</button><button class="btn s" data-a="close">Annuler</button></div>`;
   }
+  else if(v.k==='sandbox'){h=sbView()}
   else if(v.k==='scen'){if(!G.scen){closeSheet();return}h=scenView()}
   else if(v.k==='over'){
     h=`<div class="sh-h"><h3>💥 Faillite</h3></div>
@@ -2086,6 +2089,7 @@ function renderView(keep){
     <div class="row"><span>🔊 Sons<br><span class="sub">Petits sons discrets : livraison payée, construction, achat, étape, alerte.</span></span><button class="btn s sm" data-a="sndt">${OPTS.snd?'Activés':'Coupés'}</button></div>
     <div class="btns"><button class="btn s" data-a="save">💾 Sauvegarder</button><button class="btn s" data-a="export">Exporter</button><button class="btn s" data-a="import">Importer</button></div>
     <p class="sub">${cloud.ok?'☁️ Sauvegarde en ligne active (chaque année de jeu et à chaque 💾) : reprenez sur un autre appareil.':'Sauvegarde sur cet appareil uniquement.'}</p>
+    ${G.sb?'<div class="btns"><button class="btn" data-a="sandbox">🧪 Bac à sable</button></div>':''}
     <div class="btns"><button class="btn" data-a="home">🏠 Accueil</button><button class="btn d" data-a="newgame">Nouvelle partie</button></div>
     <p class="sub">${esc(mapTitle())} · difficulté ${DF().n} · version ${VER_TXT}</p>`;
   }
@@ -2126,6 +2130,10 @@ function renderView(keep){
 }
 const ACT={
   close:closeSheet,
+  sandbox:()=>openView({k:'sandbox'}),sbj:d=>sbJump(+d.n),sbg:d=>sbGoto(+d.y),sbx:()=>sbExploreAll(),
+  sbt:()=>{G.tokens+=5;toast('🧪 +5 concessions');refresh()},
+  sbs:d=>{speed=+d.n;syncSpd();renderView(true)},
+  sbp:()=>{for(const tw of G.towns)tw.pop=Math.round(tw.pop*1.5);G.towns.forEach(updNeeds);computeTownGrid();TS={};refreshAcc();toast('🧪 Population +50 %');refresh()},
   scquit:d=>{const b=sheet.querySelector('[data-a="scquit"]');if(b&&!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer l’abandon';return}closeSheet();scenEnd(false,true)},
   sndt:()=>{OPTS.snd=!OPTS.snd;saveOpts();if(OPTS.snd)snd('tick',0);renderView(true)},
   cancel:()=>{stPrev=null;closeSheet()},
@@ -2230,7 +2238,7 @@ $('#layers').addEventListener('click',e=>{const b=e.target.closest('[data-l]');i
 // difficulté, options), scénarios et records (à venir, grisés), options, aide, import.
 const home=$('#home');let homeSt={p:'main'},homeSpeed=1;
 const OPTKEY='voiesconvois.opts';
-let OPTS={tech:true,perf:false,seenHelp:false,snd:true};try{Object.assign(OPTS,JSON.parse(localStorage.getItem(OPTKEY)||'{}'))}catch(e){}
+let OPTS={tech:true,perf:false,seenHelp:false,snd:true,eco:true};try{Object.assign(OPTS,JSON.parse(localStorage.getItem(OPTKEY)||'{}'))}catch(e){}
 const saveOpts=()=>{try{localStorage.setItem(OPTKEY,JSON.stringify(OPTS))}catch(e){}};
 function homeBtn(a,ic,t,sub,{dis=false,on=false,data=''}={}){return`<button class="hb${on?' on':''}" data-h="${a}" ${data} ${dis?'disabled':''}><span class="hi">${ic}</span><span class="ht"><b>${t}</b>${sub?`<small>${sub}</small>`:''}</span>${dis?'<span class="soon">bientôt</span>':''}</button>`}
 function renderHome(){const s=homeSt;let h='';
@@ -2247,7 +2255,7 @@ function renderHome(){const s=homeSt;let h='';
     const picks=['Limoges','Paris','Lyon','Marseille','Bordeaux','Lille','Strasbourg','Brest','Grenoble','Toulouse','Nantes','Clermont-Ferrand'].map(n=>frCommunes().find(c=>c.n===n)).filter(Boolean);
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Nouvelle partie</h2></div>
     <div class="hsec">1. Type de partie</div>
-    <div class="hgrid">${homeBtn('x','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit',{on:true})}${homeBtn('scen','⏱️','Partie courte','Scénario de 5 à 30 min')}${homeBtn('scen','🏁','Défi chronométré','Score en 10 minutes')}</div>
+    <div class="hgrid">${homeBtn('sbx','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit',{on:!s.sb})}${homeBtn('scen','⏱️','Partie courte','Scénario de 5 à 30 min')}${homeBtn('scen','🏁','Défi chronométré','Score en 10 minutes')}${DEV?homeBtn('sb','🧪','Bac à sable','Test : argent illimité, saut dans le temps',{on:!!s.sb}):''}</div>
     <div class="hsec">2. Carte</div>
     <div class="hgrid">${homeBtn('map','🎲','Monde imaginaire','Différent à chaque partie',{on:!mk,data:'data-m=""'})}${homeBtn('x','🇫🇷',M?M+' et ses environs':'Une commune de France',M?'Vraies communes, rivières, côtes, relief':'Choisissez ci-dessous',{on:!!mk})}</div>
     <input id="hq" type="search" placeholder="🔎 Commune de départ (ex. Limoges, st yrieix…)" autocomplete="off"><div id="hr"></div>
@@ -2255,7 +2263,7 @@ function renderHome(){const s=homeSt;let h='';
     <div class="hsec">3. Taille de la carte${mk?'':' (cartes de France)'}</div>
     <div class="hgrid">${homeBtn('x','▫️','50 km','Petite région',{dis:true})}${homeBtn('x','⬜','100 km','Un département environ',{on:true})}${homeBtn('x','⬛','200 km','Une grande région',{dis:true})}</div>
     <div class="hsec">4. Époque de départ</div>
-    <div class="hgrid">${homeBtn('x','🐎','1850','Diligences et vapeur',{on:true})}${homeBtn('x','🏭','1900','Belle Époque',{dis:true})}${homeBtn('x','🚗','1950','Trente Glorieuses',{dis:true})}</div>
+    <div class="hgrid">${[[1850,'🐎','Diligences et vapeur'],[1900,'🏭','Belle Époque'],[1950,'🚗','Trente Glorieuses']].map(([y,i,t])=>homeBtn('era',i,String(y),t+(y>1850&&!s.sb?' · bac à sable seulement':''),{on:(s.era||1850)===y,dis:y>1850&&!s.sb,data:`data-y="${y}"`})).join('')}</div>
     <div class="hsec">5. Difficulté</div>
     <div class="hgrid">${Object.entries(DIFFS).map(([k,d])=>homeBtn('diff',k==='facile'?'🙂':k==='normal'?'😐':k==='difficile'?'😬':'🎩',d.n,'départ '+fmtS(d.m),{on:(s.diff||'normal')===k,data:`data-d="${k}"`})).join('')}</div>
     <div class="hsec">6. Options</div>
@@ -2292,7 +2300,7 @@ function renderHome(){const s=homeSt;let h='';
     ${homeBtn('tech','⚙️','Progrès technique accéléré '+(OPTS.tech?'✅':'⛔'),'Pour les nouvelles parties (se change aussi en cours de partie, dans le menu)')}
     ${homeBtn('perf','📊','Afficher les performances '+(OPTS.perf?'✅':'⛔'),'Images par seconde et temps de calcul, en haut à gauche (pour les tests)')}
     ${homeBtn('snd','🔊','Sons '+(OPTS.snd?'✅':'⛔'),'Petits sons discrets : livraison, construction, achat, étape, alerte')}
-    ${homeBtn('x','🌙','Économie de batterie','30 images/s, pause du rendu à l’arrêt',{dis:true})}`}
+    ${homeBtn('eco','🔋','Économie de batterie '+(OPTS.eco?'✅':'⛔'),'30 images/s au plus, plus de dessin quand le jeu est en pause et que vous ne touchez à rien')}`}
   home.innerHTML=`<div class="hin">${h}</div>`;home.classList.add('open');
   if(s.p==='new'){const q=$('#hq');q.addEventListener('input',()=>{$('#hr').innerHTML=frSearch(q.value).map(c=>`<button class="hres" data-h="map" data-m="${esc(frKey(c,homeSt.km||100))}">📍 <b>${esc(c.n)}</b> <small>${fmtN(c.h)} hab.</small></button>`).join('')})}}
 function showHome(p){if(!home.classList.contains('open')){homeSpeed=speed||1;speed=0;syncSpd()}homeSt={p:p||'main',diff:G&&G.diff||'normal',map:''};closeSheet();renderHome()}
@@ -2300,16 +2308,20 @@ function hideHome(){home.classList.remove('open');speed=homeSpeed||1;syncSpd()}
 function syncSpd(){document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',+x.dataset.s===speed))}
 const HACT={
   main:()=>{homeSt.p='main';renderHome()},new:()=>{homeSt.p='new';renderHome()},scen:()=>{homeSt.p='scen';renderHome()},opts:()=>{homeSt.p='opts';renderHome()},
-  rec:()=>{homeSt.p='rec';renderHome()},saves:()=>{homeSt.p='saves';renderHome()},
+  rec:()=>{homeSt.p='rec';renderHome()},
+  sb:()=>{homeSt.sb=true;renderHome()},sbx:()=>{homeSt.sb=false;homeSt.era=1850;renderHome()},era:d=>{homeSt.era=+d.y;renderHome()},saves:()=>{homeSt.p='saves';renderHome()},
   sgo:d=>{if(G&&(G.stations.length||hadLocal))saveLocal();scenStart(d.id)},
   load:d=>{if(G)saveLocal();if(loadSlot(d.id)){homeSpeed=G.scen&&!G.scen.free&&G.scen.done!=null?0:1;hideHome();toast('📂 Partie chargée')}},
   sdel:d=>{const b=home.querySelector(`[data-h="sdel"][data-id="${d.id}"]`);if(b&&!b.dataset.c){b.dataset.c=1;b.textContent='Supprimer ?';return}delSlot(d.id);renderHome()},
   free:()=>{if(G.scen){G.scen.free=true;const old=G.slot;G.slot=null;saveLocal();if(old&&old!==G.slot)delSlot(old)}homeSpeed=1;hideHome();toast('🗺️ Partie libre : plus de limite de temps')},
+  eco:()=>{OPTS.eco=!OPTS.eco;saveOpts();renderHome()},
   snd:()=>{OPTS.snd=!OPTS.snd;saveOpts();if(OPTS.snd)snd('tick',0);renderHome()},
   cont:()=>{if(G.scen&&!G.scen.free&&G.scen.done!=null){homeSt.p='end';renderHome();return}hideHome()},help:()=>{hideHome();speed=0;syncSpd();openView({k:'help'})},imp:()=>{hideHome();speed=0;syncSpd();openView({k:'io',mode:'import'})},
   map:d=>{homeSt.map=d.m||'';renderHome();home.scrollTop=0},diff:d=>{homeSt.diff=d.d;renderHome()},
   tech:()=>{OPTS.tech=!OPTS.tech;saveOpts();renderHome()},perf:()=>{OPTS.perf=!OPTS.perf;saveOpts();$('#perf').style.display=OPTS.perf?'block':'none';renderHome()},
-  go:()=>{if(G&&(G.stations.length||hadLocal))saveLocal();newGame(0,homeSt.diff||'normal',homeSt.map||'');G.techOff=!OPTS.tech;G.lastEry=ery();closeSheet();saveLocal();hadLocal=true;homeSpeed=1;hideHome();
+  go:()=>{if(G&&(G.stations.length||hadLocal))saveLocal();newGame(0,homeSt.diff||'normal',homeSt.map||'');G.techOff=!OPTS.tech;G.lastEry=ery();
+    if(homeSt.sb){G.sb=1;G.money=Math.max(G.money,1e8);if((homeSt.era||1850)>1850)sbGoto(homeSt.era)}
+    closeSheet();saveLocal();hadLocal=true;homeSpeed=1;hideHome();if(G.sb)toast('🧪 Bac à sable : menu ☰ → 🧪 pour avancer le temps',true);
     if(!OPTS.seenHelp){OPTS.seenHelp=true;saveOpts();speed=0;syncSpd();openView({k:'help'})}},
 };
 home.addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b||b.disabled)return;const f=HACT[b.dataset.h];if(f)f(b.dataset)});
@@ -2413,6 +2425,33 @@ function saveSlot(json){if(!G.slot)G.slot=Date.now().toString(36)+((Math.random(
 function loadSlot(id){const s=localStorage.getItem(SLOTP+id);if(!s){toast('Partie introuvable');return false}
   try{deserialize(s);G.slot=id;saveLocal();hadLocal=true;return true}catch(e){toast('Sauvegarde illisible');return false}}
 function delSlot(id){try{localStorage.removeItem(SLOTP+id);localStorage.setItem(SLOTK,JSON.stringify(slotIdx().filter(x=>x.id!==id)))}catch(e){}}
+// ====================== BAC À SABLE (outil de test) ======================
+// Pour tester l'équilibrage et voir les époques futures : argent illimité, saut dans le temps, carte entière, vitesse ×32.
+// Présent seulement dans les versions de test (DEV) : `python build.py --release` le retire de l'accueil.
+const sbOn=()=>!!(G&&G.sb);
+// saut dans le temps : le calendrier avance d'un coup, sans simuler les mois (véhicules et contrats décalés d'autant
+// pour ne pas vieillir) ; industries, besoins des villes, inventions et étapes de l'époque arrivent comme en jeu.
+function sbJump(dm){if(dm<=0)return;const e0=ery();G.month+=dm;
+  for(const v of G.vehs)v.born=(v.born??0)+dm;for(const c of G.ct.active)c.end+=dm;G.ct.offers=[];
+  const news=activateIndustries(true);G.towns.forEach(updNeeds);computeTownGrid();TS={};
+  recomputeAll();refreshAcc();ctRefresh();G.lastEry=ery();
+  const inv=[...VEH.filter(M=>M.y>e0&&M.y<=ery()).map(M=>M.n),...[...ROADL,...RAILL].filter(L=>L&&L.y>e0&&L.y<=ery()).map(L=>L.n)];
+  toast(`🧪 ${MONTHS[G.month%12]} ${year()}${news&&news.length?` · ${news.length} industrie(s) apparue(s)`:''}${inv.length?` · nouveautés : ${inv.slice(0,4).join(', ')}${inv.length>4?'…':''}`:''}`,true);
+  saveLocal();refresh()}
+function sbGoto(y){sbJump((y-Y0)*12-G.month)}
+function sbExploreAll(){for(let p=0;p<PN*PN;p++)G.par[p]=1;reveal();activateIndustries(true);G.towns.forEach(updNeeds);recomputeAll();refreshAcc();toast('🧪 Toute la carte est explorée');refresh()}
+function sbView(){const y=year(),ys=[1875,1900,1920,1935,1950,1960,1970,1985,2000].filter(x=>x>y);
+  return`<div class="sh-h"><h3>🧪 Bac à sable</h3><button class="x" data-a="close">✕</button></div>
+  <p class="sub">Outil de test (absent de la version finale) : argent illimité, pas de faillite. Le saut dans le temps fait avancer le calendrier d’un coup, sans simuler les mois : industries, besoins, inventions et véhicules de l’époque apparaissent, vos véhicules ne vieillissent pas.</p>
+  <div class="sec">Avancer le temps (${MONTHS[G.month%12]} ${y}${techAdv()?' · progrès '+ery():''})</div>
+  <div class="btns">${[[1,'+1 an'],[5,'+5 ans'],[10,'+10 ans'],[25,'+25 ans']].map(([n,t])=>`<button class="btn s sm" data-a="sbj" data-n="${n*12}">${t}</button>`).join('')}</div>
+  <div class="btns" style="flex-wrap:wrap">${ys.map(x=>`<button class="btn s sm" data-a="sbg" data-y="${x}">${x}</button>`).join('')}</div>
+  <div class="sec">Carte et vitesse</div>
+  <div class="btns"><button class="btn s sm" data-a="sbx">🗺️ Tout explorer</button><button class="btn s sm" data-a="sbt">+5 concessions</button></div>
+  <div class="btns">${[16,32,64].map(n=>`<button class="btn s sm ${speed===n?'on':''}" data-a="sbs" data-n="${n}">⏩ ×${n}</button>`).join('')}</div>
+  <p class="sub">Aux vitesses ×16 à ×64, les véhicules simulés restent justes mais l’affichage saute ; revenez à ×1 à ×8 avec les boutons du haut.</p>
+  <div class="sec">Villes</div>
+  <div class="btns"><button class="btn s sm" data-a="sbp">👥 Population +50 %</button></div>`}
 // ====================== SAUVEGARDE ======================
 function serialize(){return JSON.stringify({...G,savedAt:Date.now()})}
 function migrate(o){
@@ -2486,19 +2525,26 @@ async function initCloud(){
 // ====================== BOUCLE ======================
 function resize(){dpr=Math.min(window.devicePixelRatio||1,2);vw=innerWidth;vh=innerHeight;cv.width=vw*dpr;cv.height=vh*dpr;clampCam()}
 addEventListener('resize',resize);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&G)saveLocal()});
+// écran éteint ou application quittée : on sauvegarde et on met en pause (rien ne tourne en arrière-plan de toute façon)
+let hidPause=0;document.addEventListener('visibilitychange',()=>{if(!G)return;if(document.hidden){saveLocal();if(speed>0&&!home.classList.contains('open')){hidPause=speed;speed=0;syncSpd()}}
+  else if(hidPause){hidPause=0;toast('⏸️ Jeu mis en pause pendant votre absence : touchez 1× pour reprendre')}});
+// économie de batterie (option, activée par défaut) : 30 images/s au plus, et plus aucun dessin quand rien ne bouge
+let lastInput=performance.now(),lastDraw=0,drawn=0;
+for(const ev of['pointerdown','pointermove','wheel','keydown'])addEventListener(ev,()=>{lastInput=performance.now()},{passive:true});
 let last=performance.now(),uiT=0;const PF={n:0,ms:0,t:performance.now()};
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;
   if(speed>0&&!G.over){const sdt=dt*speed;computeTraffic();G.mt+=sdt;while(G.mt>=MONTH_SEC){G.mt-=MONTH_SEC;monthly()}
     for(const v of G.vehs)updVeh(v,sdt)}
   for(const f of floaters)f.t-=dt;floaters=floaters.filter(f=>f.t>0);
-  uiT+=dt;if(uiT>.5){uiT=0;checkGoals();scenCheck();updGoalChip();const m=$('#money');m.textContent=fmtS(G.money);m.classList.toggle('neg',G.money<0);
+  uiT+=dt;if(uiT>.5){uiT=0;checkGoals();scenCheck();updGoalChip();const m=$('#money');m.textContent=(G.sb?'🧪 ':'')+fmtS(G.money);m.classList.toggle('neg',G.money<0);
     $('#date').innerHTML=MONTHS[G.month%12]+' '+year()+(techAdv()?'<small>⚙️ '+ery()+'</small>':'');
     if(view&&['station','town','ind','line','fin','goals','links'].includes(view.k)&&performance.now()-sheetTouch>1500)renderView(true)}
-  const t0=performance.now();draw();
+  const idle=OPTS.eco&&!DIRTY&&((speed===0&&!floaters.length&&now-lastInput>1500)||home.classList.contains('open'));
+  const skip=idle||(OPTS.eco&&now-lastDraw<31);
+  if(!skip){lastDraw=now;drawn++;DIRTY=0;draw()}
   // performances (option) : images par seconde et temps de calcul d'une image
-  if(OPTS.perf){PF.n++;PF.ms+=performance.now()-now;if(now-PF.t>1000){$('#perf').textContent=`${Math.round(PF.n*1000/(now-PF.t))} i/s · ${(PF.ms/PF.n).toFixed(1).replace('.',',')} ms · ${G.vehs.length} véh. · ${G.links.length} tronçons`;PF.n=0;PF.ms=0;PF.t=now}}
+  if(OPTS.perf){PF.n++;PF.ms+=performance.now()-now;if(now-PF.t>1000){$('#perf').textContent=`${OPTS.eco?'🔋 ':''}${Math.round(drawn*1000/(now-PF.t))} i/s affichées (${Math.round(PF.n*1000/(now-PF.t))} calculs) · ${(PF.ms/PF.n).toFixed(1).replace('.',',')} ms · ${G.vehs.length} véh. · ${G.links.length} tronçons`;PF.n=0;PF.ms=0;PF.t=now;drawn=0}}
   requestAnimationFrame(frame);
 }
 resize();
@@ -2507,7 +2553,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
