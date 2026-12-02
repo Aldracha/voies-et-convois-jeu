@@ -182,7 +182,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.9.5'; // remplacé par build.py
+const VER_TXT='0.9.6'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -239,14 +239,14 @@ const VEH=[
   {id:'car',n:'Autocar',m:'road',k:'pass',y:1935,cap:35,s:60,p:35000,run:5000},
   {id:'bus',n:'Bus moderne',m:'road',k:'pass',y:1965,cap:60,s:90,p:70000,run:9000},
   {id:'semi',n:'Semi-remorque',m:'road',k:'cargo',y:1965,cap:40,s:85,p:65000,run:8500},
-  {id:'tvap',n:'Locomotive vapeur voyageurs',m:'rail',k:'pass',y:1850,s:40,p:30000,run:6000,wc:20,mw:4,wp:6000,wr:1000,col:'#262626'},
-  {id:'fvap',n:'Locomotive vapeur marchandises',m:'rail',k:'cargo',y:1850,s:35,p:28000,run:5500,wc:15,mw:5,wp:5000,wr:900,col:'#262626'},
-  {id:'exp',n:'Express vapeur',m:'rail',k:'pass',y:1895,s:80,p:70000,run:11000,wc:30,mw:6,wp:9000,wr:1500,col:'#1f3a5a'},
-  {id:'flourd',n:'Locomotive vapeur lourde',m:'rail',k:'cargo',y:1900,s:55,p:60000,run:10000,wc:25,mw:8,wp:8000,wr:1300,col:'#3a2a2a'},
-  {id:'adie',n:'Locomotive diesel voyageurs',m:'rail',k:'pass',y:1950,s:120,p:110000,run:15000,wc:40,mw:8,wp:14000,wr:2000,col:'#b03a2a'},
-  {id:'fdie',n:'Locomotive diesel fret',m:'rail',k:'cargo',y:1955,s:90,p:100000,run:14000,wc:35,mw:10,wp:12000,wr:1800,col:'#c8a020'},
-  {id:'elec',n:'Locomotive électrique',m:'rail',k:'pass',y:1970,s:160,p:160000,run:18000,wc:50,mw:10,wp:18000,wr:2500,col:'#2a6ab0',elec:1},
-  {id:'felec',n:'Locomotive électrique fret',m:'rail',k:'cargo',y:1975,s:120,p:150000,run:17000,wc:45,mw:12,wp:16000,wr:2300,col:'#2a8a5a',elec:1},
+  {id:'tvap',n:'Locomotive vapeur voyageurs',m:'rail',k:'pass',y:1850,s:40,p:30000,run:7800,wc:20,mw:4,wp:6000,wr:1300,col:'#262626'},
+  {id:'fvap',n:'Locomotive vapeur marchandises',m:'rail',k:'cargo',y:1850,s:35,p:28000,run:7200,wc:15,mw:5,wp:5000,wr:1150,col:'#262626'},
+  {id:'exp',n:'Express vapeur',m:'rail',k:'pass',y:1895,s:80,p:70000,run:14300,wc:30,mw:6,wp:9000,wr:1950,col:'#1f3a5a'},
+  {id:'flourd',n:'Locomotive vapeur lourde',m:'rail',k:'cargo',y:1900,s:55,p:60000,run:13000,wc:25,mw:8,wp:8000,wr:1700,col:'#3a2a2a'},
+  {id:'adie',n:'Locomotive diesel voyageurs',m:'rail',k:'pass',y:1950,s:120,p:110000,run:19500,wc:40,mw:8,wp:14000,wr:2600,col:'#b03a2a'},
+  {id:'fdie',n:'Locomotive diesel fret',m:'rail',k:'cargo',y:1955,s:90,p:100000,run:18200,wc:35,mw:10,wp:12000,wr:2350,col:'#c8a020'},
+  {id:'elec',n:'Locomotive électrique',m:'rail',k:'pass',y:1970,s:160,p:160000,run:23400,wc:50,mw:10,wp:18000,wr:3250,col:'#2a6ab0',elec:1},
+  {id:'felec',n:'Locomotive électrique fret',m:'rail',k:'cargo',y:1975,s:120,p:150000,run:22100,wc:45,mw:12,wp:16000,wr:3000,col:'#2a8a5a',elec:1},
   {id:'gab',n:'Gabare',m:'sea',k:'cargo',y:1850,cap:40,s:8,p:9000,run:1500},
   {id:'vapf',n:'Vapeur à passagers',m:'sea',k:'pass',y:1850,cap:50,s:12,p:22000,run:3500},
   {id:'cabo',n:'Caboteur à vapeur',m:'sea',k:'cargo',y:1875,cap:90,s:14,p:38000,run:5500},
@@ -259,7 +259,7 @@ const VEH=[
   {id:'acargo',n:'Avion cargo',m:'air',k:'cargo',y:1950,cap:20,s:300,p:220000,run:40000},
   {id:'cara',n:'Biréacteur moyen-courrier',m:'air',k:'pass',y:1959,cap:80,s:700,p:500000,run:80000},
   {id:'jumbo',n:'Gros-porteur',m:'air',k:'pass',y:1970,cap:300,s:850,p:1500000,run:200000},
-  {id:'tgv',n:'Rame à grande vitesse',m:'rail',k:'pass',y:1985,s:270,p:300000,run:30000,wc:60,mw:8,wp:30000,wr:4000,col:'#e8e8f0',elec:1}
+  {id:'tgv',n:'Rame à grande vitesse',m:'rail',k:'pass',y:1985,s:270,p:300000,run:39000,wc:60,mw:8,wp:30000,wr:5200,col:'#e8e8f0',elec:1}
 ];
 const VM=Object.fromEntries(VEH.map(v=>[v.id,v]));
 // Classes de marchandises : chaque wagon / carrosserie ne transporte qu'une classe
@@ -359,7 +359,7 @@ const year=()=>Y0+Math.floor(G.month/12);
 // progrès technique : chaque étape réussie avance de 2 ans les inventions, industries et besoins (30 ans au plus).
 // Le calendrier, lui, ne saute jamais : les véhicules roulent, vieillissent et rapportent au même rythme.
 let DIRTY=1; // un dessin est nécessaire (économie de batterie)
-const TECH_STEP=2,TECH_MAX=30;
+const TECH_STEP=3,TECH_MAX=30; // 0.9.6 : 3 ans par étape (2 avant) — le robot attendait 15 à 22 ans l'acier
 const techAdv=()=>G&&!G.techOff?Math.min(TECH_MAX,(G.goal||0)*TECH_STEP):0;
 const ery=()=>year()+techAdv();
 const pIdx=(x,y)=>((y/P)|0)*PN+((x/P)|0);
@@ -1117,11 +1117,11 @@ const dl=t=>G.del[t]||0;
 const maxPop=()=>Math.max(0,...G.towns.filter(townVis).map(t=>t.pop));
 const activeLines=()=>G.lines.filter(l=>LR[l.id]?.ok&&G.vehs.some(v=>v.line===l.id)).length;
 const GOALS=[
-  {n:'Premiers voyageurs',d:'Transporter 300 passagers',t:300,v:()=>dl('pass'),r:30000},
-  {n:'Bâtisseurs',d:'Livrer 200 planches',g:'planks',t:200,v:()=>dl('planks'),r:40000},
-  {n:'Pain quotidien',d:'Livrer 300 pains',g:'bread',t:300,v:()=>dl('bread'),r:50000},
-  {n:'Réseau naissant',d:'Exploiter 4 lignes avec véhicules',t:4,v:activeLines,r:60000},
-  {n:'Bourg prospère',d:'Une ville atteint 2 500 habitants',t:2500,v:maxPop,r:80000},
+  {n:'Premiers voyageurs',d:'Transporter 500 passagers',t:500,v:()=>dl('pass'),r:30000},
+  {n:'Bâtisseurs',d:'Livrer 500 planches',g:'planks',t:500,v:()=>dl('planks'),r:40000},
+  {n:'Pain quotidien',d:'Livrer 800 pains',g:'bread',t:800,v:()=>dl('bread'),r:50000},
+  {n:'Réseau naissant',d:'Exploiter 6 lignes avec véhicules',t:6,v:activeLines,r:60000},
+  {n:'Bourg prospère',d:'Une ville atteint 3 500 habitants',t:3500,v:maxPop,r:80000},
   {n:'Âge de l’acier',d:'Livrer 400 acier (dès 1875)',g:'steel',t:400,v:()=>dl('steel'),r:100000},
   {n:'Outillage',d:'Livrer 400 outils',g:'tools',t:400,v:()=>dl('tools'),r:120000},
   {n:'Grand voyageur',d:'Transporter 10 000 passagers',t:10000,v:()=>dl('pass'),r:150000},
@@ -1263,13 +1263,15 @@ function migratePop(){const tv=G.towns.filter(townVis);const A=new Map(tv.map(t=
 const parcelUnlocked=p=>!!G.par[p];
 function parcelAdj(p){const px=p%PN,py=(p/PN)|0;return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>{const x=px+dx,y=py+dy;return x>=0&&y>=0&&x<PN&&y<PN&&G.par[y*PN+x]})}
 const parcelCost=()=>50000*(1+G.bought);
+// sans concession : on peut l'acheter, cher (400 000 € la première fois, puis de plus en plus)
+const buyCost=()=>parcelCost()*4+200000;
 function parcelInfo(p){const px=(p%PN)*P,py=((p/PN)|0)*P,inP=(x,y)=>x>=px&&x<px+P&&y>=py&&y<py+P;
   return {towns:G.towns.filter(t=>inP(t.x,t.y)).length,inds:G.inds.filter(d=>inP(d.x,d.y)&&d.yr<=ery()).length,later:G.inds.filter(d=>inP(d.x,d.y)&&d.yr>ery()).length}}
-function unlockParcel(p){
+function unlockParcel(p,buy){
   if(parcelUnlocked(p)||!parcelAdj(p))return;
-  if(G.tokens<1){toast('Il faut une concession : réussissez la prochaine étape 🎯');return}
-  const c=parcelCost();if(!can(c))return;
-  spend(c);G.tokens--;G.bought++;G.par[p]=1;reveal();
+  if(G.tokens<1&&!buy){toast('Il faut une concession : réussissez la prochaine étape 🎯, ou achetez-la');return}
+  const c=G.tokens<1?buyCost():parcelCost();if(!can(c))return;
+  spend(c);if(G.tokens>0)G.tokens--;G.bought++;G.par[p]=1;reveal();
   computeTownGrid();const news=activateIndustries(true);refreshAcc();
   const inf=parcelInfo(p);
   toast(`🗺️ Territoire exploré : ${inf.towns} ville(s), ${news.length} industrie(s)`,true);closeSheet();
@@ -1682,7 +1684,7 @@ function draw(){
   if(z>=1.7){ctx.font='10px system-ui';for(const d of G.inds)if(d.on)label(IND[d.type].n,sx(d.x+1),sy(d.y+2.5),'#0009','#eee')}
   ctx.font='bold 12px system-ui';
   for(let p=0;p<PN*PN;p++){if(G.par[p]||!parcelAdj(p))continue;const X=sx((p%PN+.5)*P),Y=sy((((p/PN)|0)+.5)*P);if(X<-60||X>vw+60||Y<-30||Y>vh+30)continue;
-    const ok=G.tokens>0;label(ok?'🗺️ Explorer':'🔒 Inexploré',X,Y,ok?'#f2b33dee':'#1b242cdd',ok?'#1b1b1b':'#a3b3c1')}
+    const ok=G.tokens>0;label(ok?'🗺️ Explorer':'🔒 Inexploré · '+fmtS(buyCost()),X,Y,ok?'#f2b33dee':'#1b242cdd',ok?'#1b1b1b':'#a3b3c1')}
   ctx.font='bold 13px system-ui';
   for(const f of floaters){ctx.globalAlpha=clamp(f.t,0,1);label(f.txt,sx(f.x),sy(f.y)-(2-f.t)*18,f.c?'#4a3a1edd':'#1d4d2fdd',f.c?'#f2d39a':'#9ff0be')}ctx.globalAlpha=1;
 }
@@ -2065,7 +2067,7 @@ function renderView(keep){DIRTY=1;
     <p>Zone ${pname(p)}. Les éclaireurs y signalent ${inf.towns} ville(s) et ${inf.inds} industrie(s)${inf.later?`, et des gisements pour plus tard`:''}.</p>
     ${!adj?'<p class="warn">Trop loin : explorez d’abord une zone voisine de votre territoire.</p>':
       G.tokens?`<div class="row"><span>Coût</span><span class="r">1 concession + ${fmt(c)}</span></div><div class="btns"><button class="btn" data-a="unlock" data-p="${p}">Explorer cette zone</button></div>`:
-      `<p class="warn">Il faut une concession. Réussissez l’étape en cours (${esc(curGoal().d)}) ou un contrat qui offre une concession.</p><div class="btns"><button class="btn s" data-a="goals">Voir les étapes</button></div>`}`;
+      `<p class="warn">Il faut une concession. Réussissez l’étape en cours (${esc(curGoal().d)}) ou un contrat qui offre une concession — ou achetez-la au gouvernement, au prix fort.</p><div class="row"><span>Achat de la concession</span><span class="r">${fmt(buyCost())}</span></div><div class="btns"><button class="btn" data-a="unlockb" data-p="${p}">Acheter et explorer</button><button class="btn s" data-a="goals">Voir les étapes</button></div>`}`;
   }
   else if(v.k==='prod'){
     h=`<div class="sh-h"><h3>📖 Chaînes de production</h3><button class="x" data-a="close">✕</button></div>
@@ -2175,7 +2177,7 @@ const ACT={
   borrow:()=>{G.loan+=100000;G.money+=100000;refresh()},
   repay:()=>{if(G.money<100000){toast('Pas assez de trésorerie');return}G.loan-=100000;G.money-=100000;refresh()},
   help:()=>openView({k:'help'}),prod:()=>openView({k:'prod'}),fin:()=>openView({k:'fin'}),goals:()=>openView({k:'goals'}),
-  unlock:d=>unlockParcel(+d.p),
+  unlock:d=>unlockParcel(+d.p),unlockb:d=>unlockParcel(+d.p,true),
   save:()=>{const ok=saveLocal();saveCloud();toast(ok?'💾 Partie sauvegardée':'Sauvegarde impossible sur cet appareil')},
   export:()=>openView({k:'io',mode:'export'}),import:()=>openView({k:'io',mode:'import'}),
   copy:()=>{const t=$('#iotxt');t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('Copié'),()=>toast('Sélectionnez et copiez le texte'))}catch(e){toast('Sélectionnez et copiez le texte')}},
@@ -2559,7 +2561,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
