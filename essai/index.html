@@ -200,7 +200,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.10.4 essai'; // remplacé par build.py
+const VER_TXT='0.10.5 essai'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -1180,7 +1180,7 @@ function passGen(s,gen){const ds=[];
   for(const [D,h] of PH){if(D===s.id||!h.has(s.id))continue;const S=stById(D);if(!S)continue;const d=Math.hypot(S.x-s.x,S.y-s.y);
     ds.push([D,passAttr(S)/Math.pow(1+d/40,1.3)/(1+.25*(h.get(s.id)-1))])}
   if(!ds.length)return;ds.sort((a,b)=>b[1]-a[1]);const top=ds.slice(0,6),W=top.reduce((a,b)=>a+b[1],0)||1;
-  for(const [D,w] of top)addLot(s,'pass',s.id+'>'+D,gen*w/W)}
+  s.pd={};for(const [D,w] of top){addLot(s,'pass',s.id+'>'+D,gen*w/W);s.pd[D]=(s.pd[D]||0)+gen*w/W}}
 function passLoad(v,l,st){const L=st.lots&&st.lots.pass;if(!L)return 0;let free=capCls(v,'pass')-loadCls(v,'pass'),moved=0;const key=l.id+':'+v.id;
   const P=(l.pri&&l.pri[st.id])||{};if(P.pass===-1)return 0;
   // voyageurs que cette ligne rapproche de leur destination ; places partagées au prorata (aucune destination oubliée)
@@ -1475,7 +1475,9 @@ function doBuildLink(){
   const E=edgeMap(m);if(path.every((q,i)=>!i||E.has(ekey(tkey(...path[i-1]),tkey(...q))))){toast('Ce tracé existe déjà : rien à construire');return}
   if(!can(cost))return;spend(cost);
   const n=addPath(path,m,lvl,1,false,!!build.over,build.eg);tidyJunctions();rebuildTiles();
-  const st=structTxt(path,m,build.eg);recomputeAll();snd('build');toast(`${m==='rail'?'🛤️':'🛣️'} ${LV(m)[lvl].n} construite : ${fmt(cost)}${n>1?' · '+n+' tronçons':''}${st?' · '+st:''}`);
+  const st=structTxt(path,m,build.eg);recomputeAll();snd('build');
+  // gares posées avant la route, à 2 cases du nouveau tracé et pas encore reliées : raccordées
+  for(const s of G.stations.slice())if(!G.links.some(L=>L.a===s.id||L.b===s.id)&&path.some(([x,y])=>Math.max(Math.abs(x-s.x),Math.abs(y-s.y))<=2))autoSpur(s);toast(`${m==='rail'?'🛤️':'🛣️'} ${LV(m)[lvl].n} construite : ${fmt(cost)}${n>1?' · '+n+' tronçons':''}${st?' · '+st:''}`);
   // on enchaîne depuis l'arrivée (qui est maintenant un nœud du réseau)
   const nb=nodeAt(path[path.length-1][0],path[path.length-1][1],m);build={a:nb&&!isJunc(nb)?nb:{x:b.x,y:b.y,name:nodeName(nb?.id),pt:1},b:null,path:null,cost:0,mode:m,lvl};closeSheet();updHint();
 }
@@ -1541,10 +1543,12 @@ function sellVeh(id){const v=G.vehs.find(x=>x.id===id);if(!v)return;earn(resale(
 function delLine(id){G.vehs.filter(v=>v.line===id).forEach(v=>earn(resale(v)));G.vehs=G.vehs.filter(v=>v.line!==id);G.lines=G.lines.filter(l=>l.id!==id);delete LR[id];computeBlocked();refreshAcc();closeSheet();toast('Ligne supprimée')}
 
 // gare posée à 2 cases au plus d'une route (ou d'une voie, pour une gare ferroviaire) : raccord automatique, au prix du tronçon
-function autoSpur(st){for(const m of['road','rail']){if(!canMode(st,m)||(m==='rail'&&st.kind!=='rail'))continue;
+// réseau à 2 cases au plus d'une gare qui n'y est pas reliée : {m, x, y}
+function spurTarget(st){for(const m of['road','rail']){if(!canMode(st,m)||(m==='rail'&&st.kind!=='rail'))continue;
     if(G.links.some(L=>L.mode===m&&(L.a===st.id||L.b===st.id)))continue;const A=m==='rail'?railN:roadN;let best=null,bd=9;
     for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const x=st.x+dx,y=st.y+dy;if((!dx&&!dy)||x<0||y<0||x>=W||y>=H||!A[idx(x,y)])continue;const d=Math.max(Math.abs(dx),Math.abs(dy))+Math.hypot(dx,dy)*.01;if(d<bd){bd=d;best=[x,y]}}
-    if(!best)continue;const p=findPath(st,{x:best[0],y:best[1],pt:1},m);if(!p||p.length>6)continue;const c=pathCost(p,m,1);if(!can(c))continue;spend(c);
+    if(best)return{m,x:best[0],y:best[1]}}return null}
+function autoSpur(st){for(let it=0;it<2;it++){const S=spurTarget(st);if(!S)return;const m=S.m,best=[S.x,S.y];const p=findPath(st,{x:best[0],y:best[1],pt:1},m);if(!p||p.length>6)continue;const c=pathCost(p,m,1);if(!can(c))continue;spend(c);
     addPath(p,m,1,1,false,false);tidyJunctions();rebuildTiles();recomputeAll();refreshAcc();toast(`🔗 ${st.name} raccordé${st.kind==='rail'?'e':''} à la ${m==='rail'?'voie':'route'} voisine (${fmt(c)})`)}}
 // ====================== RENDU ======================
 // terrain dessiné par zone (512×512 px), mis en cache ; on ne crée que 2 zones par image pour rester fluide
@@ -1810,7 +1814,7 @@ function label(txt,x,y,bg,fg){const w=ctx.measureText(txt).width+12;ctx.fillStyl
 // trafic : occupation de chaque tronçon ; flux : lignes en service, épaisseur selon leur capacité ;
 // portée : zones desservies par les gares ; besoins : besoins des villes et leur satisfaction.
 let LAYER='';
-const LAYERS=[['','Aucun','🗺️'],['traf','Trafic','🚦'],['flux','Lignes','🚏'],['catch','Portée','📡'],['needs','Besoins','🏘️']];
+const LAYERS=[['','Aucun','🗺️'],['traf','Trafic','🚦'],['flux','Lignes','🚏'],['pass','Voyageurs','🧳'],['catch','Portée','📡'],['needs','Besoins','🏘️']];
 const occCol=r=>r<.01?'rgba(150,160,170,.35)':r<.35?'rgba(70,200,110,.7)':r<.7?'rgba(235,210,60,.75)':r<1?'rgba(245,140,40,.8)':'rgba(230,50,40,.85)';
 function linkOcc(L){if(L.mode==='rail'){const c=railCap(L),n=TRAINS.get(L.id)||0;return c<Infinity?n/c:n/Math.max(2,L.path.length/12)}
   return(TRAF.get(L.id)||0)/Math.max(.5,L.path.length/3*WID[widthOf(L)].cap)}
@@ -1820,6 +1824,10 @@ function drawLayerWorld(){
     for(const l of G.lines){const R=LR[l.id];if(!R||!R.ok)continue;const cap=G.vehs.filter(v=>v.line===l.id).reduce((a,v)=>a+capOf(v),0);if(!cap)continue;
       const w=Math.min(18,3+Math.sqrt(cap)*.9);for(const lg of R.legs){ctx.beginPath();lg.pts.forEach((p,k)=>k?ctx.lineTo(p[0]*T,p[1]*T):ctx.moveTo(p[0]*T,p[1]*T));ctx.lineWidth=w;ctx.strokeStyle=l.color;ctx.stroke()}}
     ctx.globalAlpha=1}
+  else if(LAYER==='pass'){const seen=new Set();let mx=1;for(const s of G.stations)if(s.pd)for(const D in s.pd)mx=Math.max(mx,s.pd[D]+(stById(+D)?.pd?.[s.id]||0));
+    for(const s of G.stations){if(!s.pd)continue;for(const D in s.pd){const k=Math.min(s.id,+D)+'-'+Math.max(s.id,+D);if(seen.has(k))continue;seen.add(k);const Q=stById(+D);if(!Q)continue;
+      const q=s.pd[D]+(Q.pd?.[s.id]||0),h=hopsTo(s.id,+D);ctx.strokeStyle=h===1?'rgba(70,200,110,.7)':'rgba(235,170,60,.75)';ctx.lineWidth=2+10*Math.sqrt(q/mx);
+      ctx.beginPath();const mxp=(s.x+Q.x)/2+.5,myp=(s.y+Q.y)/2+.5-Math.hypot(Q.x-s.x,Q.y-s.y)*.15;ctx.moveTo((s.x+.5)*T,(s.y+.5)*T);ctx.quadraticCurveTo(mxp*T,myp*T,(Q.x+.5)*T,(Q.y+.5)*T);ctx.stroke()}}}
   else if(LAYER==='catch'){for(const s of G.stations){const r=radOf(s);ctx.fillStyle=s.kind==='rail'?'rgba(90,160,230,.18)':'rgba(242,179,61,.16)';ctx.fillRect((s.x-r)*T,(s.y-r)*T,(2*r+1)*T,(2*r+1)*T);
       ctx.strokeStyle=s.kind==='rail'?'#5aa0e6aa':'#f2b33daa';ctx.lineWidth=1;ctx.strokeRect((s.x-r)*T+.5,(s.y-r)*T+.5,(2*r+1)*T-1,(2*r+1)*T-1)}
     // industries non desservies : cadre rouge
@@ -1989,6 +1997,12 @@ function renderView(keep){DIRTY=1;
       ${store.length?`<div class="sec">🗄️ Stockage en attente d’un destinataire</div>${store.map(t=>`<span class="tag">${ci(t)}</span>`).join('')}<p class="sub">Ces marchandises n’ont encore aucun acheteur joignable : l’entrepôt les garde (jusqu’à ${fmtN(WH_MAX)}), sans recette. Elles repartent seules dès qu’une ligne d’ici mène à une ville ou une usine qui en veut. Les livraisons acceptées ci-dessus sont celles qui paient.</p>`:''}
       <div class="sec">Filtre de l’entrepôt (touchez pour autoriser / interdire)</div>${avail.map(t=>`<button class="tag ${whAllows(s,t)?'on':''}" data-a="dfilt" data-t="${t}">${ci(t)}</button>`).join('')}
       <div class="btns"><button class="btn s sm" data-a="dall">Tout autoriser</button><button class="btn s sm" data-a="dnone">Rien</button></div>`:''}
+    <div class="row"><span>🅿️ ${s.kind==='road'?'Places de chargement':s.kind==='sea'?'Postes à quai':s.kind==='air'?'Portes d’embarquement':'Quais'}<br><span class="sub">véhicules qui chargent en même temps ; les autres attendent leur tour. Agrandir la gare en ajoute.</span></span><span class="r">${OCC.get(s.id)||0} / ${quaiCap(s)}${QW.get(s.id)?`<br><b style="color:var(--bad)">${QW.get(s.id)} en attente</b>`:''}</span></div>
+    ${!G.links.some(L=>(L.a===s.id||L.b===s.id))&&spurTarget(s)?`<div class="row"><span>🔗 Une ${spurTarget(s).m==='rail'?'voie':'route'} passe à côté<br><span class="sub">relier la gare au réseau</span></span><button class="btn sm" data-a="spur" data-id="${s.id}">Raccorder</button></div>`:''}
+    ${(()=>{const P=s.pd&&Object.entries(s.pd).sort((a,b)=>b[1]-a[1]).slice(0,6);if(!P||!P.length)return'';const L=s.lots&&s.lots.pass||{};
+      return`<div class="sec">🧳 Où vont les voyageurs d’ici</div>${P.map(([D,q])=>{const T=stById(+D);if(!T)return'';const h=hopsTo(s.id,+D),w=Math.floor(L[s.id+'>'+D]?.q||0);
+        return`<div class="row" data-a="ost" data-id="${D}"><span>${esc(T.name)}<br><span class="sub">${h===1?'ligne directe':h===Infinity?'aucun trajet':`${h-1} correspondance${h>2?'s':''}`}${w?` · ${fmtN(w)} attendent`:''}</span></span><span class="r">${fmtN(Math.round(q))}/mois</span></div>`}).join('')}
+        <p class="sub">Demande mensuelle vers chaque destination joignable (taille, emplois, distance). Une ligne directe vers une destination très demandée rapporte davantage. Calque 🧳 Voyageurs pour la vue d’ensemble.</p>`})()}
     ${s.kind==='sea'?(()=>{const B=waterBody(s);return`<div class="row"><span>🌊 Étendue d’eau<br><span class="sub">${B.ports.length?'ports joignables : '+B.ports.map(p=>esc(p.name)).join(', '):'aucun autre port sur cette eau pour l’instant'}</span></span><span class="r">${fmtN(B.n)} cases</span></div>`})():''}
     <div class="sec">${s.wh?'Stock':'En attente sur le quai'}</div>${pool.map(([t,q])=>`<div class="row"><span>${ci(t)}</span><span class="r">${Math.floor(q)}</span></div>`).join('')||`<span class="sub">${s.wh?'Vide.':'Rien. La production n’arrive que si une ligne avec véhicules dessert la gare.'}</span>`}
     <div class="sec">Améliorations</div>
@@ -2285,6 +2299,7 @@ function renderView(keep){DIRTY=1;
 }
 const ACT={
   close:closeSheet,
+  spur:d=>{const s=stById(+d.id);if(s){autoSpur(s);renderView(true)}},
   rival:()=>openView({k:'rival'}),rbuy:d=>{rivSell(+d.i);renderView(true)},
   tinv:d=>{const tw=G.towns[+d.id];if(!tw)return;const c=invCost(tw);if(!can(c))return;spend(c);tw.inv=G.month+60;snd('build');toast(`🏗️ ${tw.name} : nouveau quartier financé (${fmt(c)})`);renderView(true)},
   reno:d=>{const L=LM.get(+d.id);if(!L)return;const c=renoCost(L);if(!can(c))return;spend(c);L.bm=G.month;recomputeAll();snd('build');toast(`🔧 Tronçon rénové : ${fmt(c)}`);renderView(true)},
@@ -2398,7 +2413,7 @@ function updGoalChip(){updCtc();const el=$('#goal'),g=curGoal();el.classList.tog
 
 
 // calques de carte
-const LEG={traf:'Occupation des tronçons : 🟢 faible · 🟡 moyenne · 🟠 forte · 🔴 saturé · gris = inutilisé',flux:'Lignes en service ; épaisseur = capacité totale des véhicules',
+const LEG={pass:'Demande de voyageurs entre gares (épaisseur = voyageurs par mois) : 🟢 ligne directe · 🟠 avec correspondance(s)',traf:'Occupation des tronçons : 🟢 faible · 🟡 moyenne · 🟠 forte · 🔴 saturé · gris = inutilisé',flux:'Lignes en service ; épaisseur = capacité totale des véhicules',
   catch:'Zones desservies par les gares (🟡 route, 🔵 rail) ; cadre rouge = industrie non desservie',needs:'Besoins des villes : 🟢 satisfait · 🟡 à moitié · 🔴 peu servi · gris = jamais livré'};
 function renderLayers(open){const el=$('#layers');el.style.display=open?'block':'none';$('#lay').textContent=(LAYERS.find(x=>x[0]===LAYER)||LAYERS[0])[2];$('#lay').classList.toggle('on',!!LAYER);
   if(!open)return;el.innerHTML=`<div class="lchips">${LAYERS.map(([k,n,i])=>`<button class="chip${LAYER===k?' on':''}" data-l="${k}">${i} ${n}</button>`).join('')}</div>${LAYER?`<p>${LEG[LAYER]}</p>`:''}`}
@@ -2864,7 +2879,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
