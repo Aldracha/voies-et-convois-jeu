@@ -204,7 +204,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.1 essai'; // remplacé par build.py
+const VER_TXT='0.11.2 essai'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -2447,7 +2447,7 @@ function renderHome(){const s=homeSt;let h='';
     const picks=['Limoges','Paris','Lyon','Marseille','Bordeaux','Lille','Strasbourg','Brest','Grenoble','Toulouse','Nantes','Clermont-Ferrand'].map(n=>frCommunes().find(c=>c.n===n)).filter(Boolean);
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Nouvelle partie</h2></div>
     <div class="hsec">1. Type de partie</div>
-    <div class="hgrid">${homeBtn('sbx','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit',{on:!s.sb})}${homeBtn('scen','⏱️','Partie courte','Scénario de 5 à 30 min')}${homeBtn('scen','🏁','Défi chronométré','Score en 10 minutes')}${DEV?homeBtn('sb','🧪','Bac à sable','Test : argent illimité, saut dans le temps',{on:!!s.sb}):''}</div>
+    <div class="hgrid">${homeBtn('sbx','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit',{on:!s.sb&&!s.ai})}${homeBtn('aim','🍿','L’IA joue','Elle bâtit seule, vous regardez',{on:!!s.ai})}${homeBtn('scen','⏱️','Partie courte','Scénario de 5 à 30 min')}${homeBtn('scen','🏁','Défi chronométré','Score en 10 minutes')}${DEV?homeBtn('sb','🧪','Bac à sable','Test : argent illimité, saut dans le temps',{on:!!s.sb&&!s.ai}):''}</div>
     <div class="hsec">2. Carte</div>
     <div class="hgrid">${homeBtn('map','🎲','Monde imaginaire','Différent à chaque partie',{on:!mk,data:'data-m=""'})}${homeBtn('map','🗺️','France entière','Essai : toute la métropole (≈ 2 km par case)',{on:mk.endsWith(':France'),data:'data-m="fr:2.4500:46.6000:1000:France"'})}${homeBtn('fcom','🇫🇷',M&&!mk.endsWith(':France')?M+' et ses environs':'Une commune de France',M?'Vraies communes, rivières, côtes, relief':'Choisissez ci-dessous',{on:!!mk&&!mk.endsWith(':France')})}</div>
     ${mk.endsWith(':France')?`<p class="hsub">📍 Point de départ : <b>${s.start?esc(s.start[2]):'centre de la France (Vesdun, Cher)'}</b> — choisissez une commune ci-dessous pour commencer ailleurs.</p>`:''}
@@ -2456,6 +2456,7 @@ function renderHome(){const s=homeSt;let h='';
     <div class="hsec">3. Taille de la carte${mk?'':' (cartes de France)'}</div>
     <div class="hgrid">${[[50,'▫️','Petite région'],[100,'⬜','Un département'],[200,'⬛','Une région'],[400,'🟫','Plusieurs régions']].map(([k,i,t])=>homeBtn('km',i,k+' km',t+(k===400?' · essai':''),{on:(s.km||100)===k,dis:!mk||mk.endsWith(':France'),data:`data-k="${k}"`})).join('')}</div>
     <p class="hsub">Plus la carte est grande, plus chaque case couvre de terrain (100 km : ≈ 200 m par case ; 400 km : ≈ 800 m) et plus les villes proches sont regroupées.</p>
+    ${s.ai?'<p class="hsub">🍿 L’IA partira de la commune choisie (ou du point de départ sur la France entière). Elle n’est jamais sauvegardée : votre partie reste intacte.</p>':''}
     <div class="hsec">4. Époque de départ</div>
     <div class="hgrid">${[[1850,'🐎','Diligences et vapeur'],[1900,'🏭','Belle Époque'],[1950,'🚗','Trente Glorieuses']].map(([y,i,t])=>homeBtn('era',i,String(y),t+(y>1850&&!s.sb?' · bac à sable seulement':''),{on:(s.era||1850)===y,dis:y>1850&&!s.sb,data:`data-y="${y}"`})).join('')}</div>
     <div class="hsec">5. Difficulté</div>
@@ -2463,7 +2464,7 @@ function renderHome(){const s=homeSt;let h='';
     <div class="hsec">6. Options</div>
     ${homeBtn('tech','⚙️','Progrès technique accéléré '+(OPTS.tech?'✅':'⛔'),'Chaque étape réussie avance de 2 ans les inventions ; le calendrier ne saute jamais')}
     ${hadLocal||G.stations.length?'<p class="hsub">La partie en cours reste dans 📂 Mes parties.</p>':''}
-    <button class="hgo" data-h="go">▶️ Commencer</button>`}
+    <button class="hgo" data-h="go">${s.ai?'🍿 Lancer l’IA':'▶️ Commencer'}</button>`}
   else if(s.p==='scen'){
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Partie courte</h2></div>
     <p class="hsub">Un objectif, une carte et une durée imposés. La durée est donnée à vitesse ×1 (1 minute = 3 mois de jeu) : la pause ne compte pas, les vitesses ×2 à ×8 l’accélèrent.</p>
@@ -2503,7 +2504,7 @@ function syncSpd(){document.querySelectorAll('#spd button').forEach(x=>x.classLi
 const HACT={
   main:()=>{homeSt.p='main';renderHome()},new:()=>{homeSt.p='new';renderHome()},scen:()=>{homeSt.p='scen';renderHome()},opts:()=>{homeSt.p='opts';renderHome()},
   rec:()=>{homeSt.p='rec';renderHome()},
-  sb:()=>{homeSt.sb=true;renderHome()},sbx:()=>{homeSt.sb=false;homeSt.era=1850;renderHome()},era:d=>{homeSt.era=+d.y;renderHome()},saves:()=>{homeSt.p='saves';renderHome()},
+  sb:()=>{homeSt.sb=true;homeSt.ai=false;renderHome()},sbx:()=>{homeSt.sb=false;homeSt.ai=false;homeSt.era=1850;renderHome()},aim:()=>{homeSt.ai=true;homeSt.sb=false;homeSt.era=1850;renderHome()},era:d=>{homeSt.era=+d.y;renderHome()},saves:()=>{homeSt.p='saves';renderHome()},
   sgo:d=>{if(G&&(G.stations.length||hadLocal))saveLocal();scenStart(d.id)},
   load:d=>{if(G)saveLocal();if(loadSlot(d.id)){homeSpeed=G.scen&&!G.scen.free&&G.scen.done!=null?0:1;hideHome();toast('📂 Partie chargée')}},
   sdel:d=>{const b=home.querySelector(`[data-h="sdel"][data-id="${d.id}"]`);if(b&&!b.dataset.c){b.dataset.c=1;b.textContent='Supprimer ?';return}delSlot(d.id);renderHome()},
@@ -2516,8 +2517,9 @@ const HACT={
   fcom:()=>{if((homeSt.map||'').endsWith(':France')){const c=homeSt.start;homeSt.map=c?frKey(frCommunes().find(x=>x.n===c[2])||{n:c[2],lon:c[0],lat:c[1]},homeSt.km||100):'';homeSt.start=null;renderHome()}},
   km:d=>{homeSt.km=+d.k;if(homeSt.map&&!homeSt.map.endsWith(':France')){const P=homeSt.map.split(':');P[3]=d.k;homeSt.map=P.join(':')}renderHome()},diff:d=>{homeSt.diff=d.d;renderHome()},
   tech:()=>{OPTS.tech=!OPTS.tech;saveOpts();renderHome()},perf:()=>{OPTS.perf=!OPTS.perf;saveOpts();$('#perf').style.display=OPTS.perf?'block':'none';renderHome()},
-  ia:()=>aiPlay(),
-  go:()=>{if(G&&(G.stations.length||hadLocal))saveLocal();newGame(0,homeSt.diff||'normal',homeSt.map||'',(homeSt.map||'').endsWith(':France')?homeSt.start:null);G.techOff=!OPTS.tech;G.lastEry=ery();
+  ia:()=>{homeSt.p='new';homeSt.ai=true;homeSt.sb=false;homeSt.era=1850;renderHome();home.scrollTop=0},
+  go:()=>{if(homeSt.ai){const m=homeSt.map||'';return aiPlay({map:m,diff:homeSt.diff||'normal',start:m.endsWith(':France')?homeSt.start:null})}
+    if(G&&(G.stations.length||hadLocal))saveLocal();newGame(0,homeSt.diff||'normal',homeSt.map||'',(homeSt.map||'').endsWith(':France')?homeSt.start:null);G.techOff=!OPTS.tech;G.lastEry=ery();
     if(homeSt.sb){G.sb=1;G.money=Math.max(G.money,1e8);if((homeSt.era||1850)>1850)sbGoto(homeSt.era)}
     closeSheet();saveLocal();hadLocal=true;homeSpeed=1;hideHome();if(G.sb)toast('🧪 Bac à sable : menu ☰ → 🧪 pour avancer le temps',true);
     if(!OPTS.tutoDone&&!G.sb)tutoStart();else if(!OPTS.seenHelp){OPTS.seenHelp=true;saveOpts();speed=0;syncSpd();openView({k:'help'})}},
@@ -2807,7 +2809,10 @@ function vehSVG(M){const c=M.col||(M.k==='pass'?'#c8553d':'#4a6b8a'),y=M.y,W2=72
 // Le même robot sert au banc d'essai d'équilibrage (tests/bot.js, tools/banc_essai.py) et au mode spectateur.
 // Stratégie volontairement simple et « raisonnable » : relier des villes voisines (voyageurs), desservir les industries
 // vers un acheteur proche, ajouter des véhicules quand la marchandise s'accumule, explorer avec les concessions.
-function mkBot(hook){
+// opt.eager (mode spectateur) : l'IA met de côté pour explorer au lieu de tout dépenser en chantiers,
+// sinon elle reste des décennies sur ses premières parcelles (une concession coûte cher).
+function mkBot(hook, opt = {}){
+  let saving = -1, idle = 0; // idle : trimestres d'affilée sans chantier possible → on économise pour une concession
   const V = window.__vc;
   const G = () => V.G;
   const vis = t => G().par[((t.y / 32) | 0) * 16 + ((t.x / 32) | 0)];
@@ -2870,18 +2875,21 @@ function mkBot(hook){
     for (const l of G().lines) { const vs = G().vehs.filter(v => v.line === l.id); if (!vs.length) continue; const M = VMm(vs[0].model);
       const cap = M.m === 'rail' ? (M.wc || 0) * 3 : M.cap; let waiting = 0;
       for (const id of l.stops) { const s = G().stations.find(x => x.id === id); if (!s) continue; for (const t in s.pool) { if (M.k === 'pass' ? t === 'pass' : (t !== 'pass' && V.CLS_OF[t] === vs[0].body)) waiting = Math.max(waiting, s.pool[t]); } }
-      if (waiting > cap * 2.5 && vs.length < 8 && G().money > M.p * 2 + 50000) V.buyVeh(l.id, M.id, vs[0].body);
+      if (waiting > cap * 2.5 && vs.length < 8 && G().money > M.p * 2 + 50000 && !(idle > 0 && saving >= 0)) V.buyVeh(l.id, M.id, vs[0].body);
       const cost = vs.reduce((a, v) => a + M.run, 0); if (G().month - (l.born ?? 0) > 24 && (l.ply || 0) < cost * .5 && vs.length > 1) V.sellVeh(vs[vs.length - 1].id); }
   }
-  function explore() { const buy = G().tokens < 1; if (buy && G().money < V.buyCost() * 2.5) return; let bp = -1, bv = -1; for (let p = 0; p < 256; p++) { if (G().par[p] || !V.parcelAdj(p)) continue;
+  function explore() { const buy = G().tokens < 1;
+    if (opt.eager) { const c = buy ? V.buyCost() : V.parcelCost(); if (G().money < c + 40000) { if (idle > 0 && saving < 0) saving = G().month; return; } saving = -1; }
+    else if (buy && G().money < V.buyCost() * 2.5) return; let bp = -1, bv = -1; for (let p = 0; p < 256; p++) { if (G().par[p] || !V.parcelAdj(p)) continue;
       const x0 = (p % 16) * 32, y0 = ((p / 16) | 0) * 32, v = G().towns.filter(t => t.x >= x0 && t.x < x0 + 32 && t.y >= y0 && t.y < y0 + 32).reduce((a, t) => a + t.pop, 0) + G().inds.filter(d => d.x >= x0 && d.x < x0 + 32 && d.y >= y0 && d.y < y0 + 32).length * 400;
       if (v > bv) { bv = v; bp = p; } } if (bp >= 0) V.unlockParcel(bp, buy); }
   function sim(months, steps) { for (let m = 0; m < months; m++) { for (let k = 0; k < steps; k++) { V.computeTraffic(); for (const v of G().vehs) V.updVeh(v, 20 / steps); }
       V.monthly(); V.checkGoals(); if (V.scenCheckSilent) V.scenCheckSilent(); if (G().over) return false; } return true; }
   // un mois de jeu en mode spectateur : un projet tous les 3 mois, exploration tous les 6, gestion tous les 2
   function turn(){ const mo = G().month; let did = false;
-    if (mo % 6 === 0) explore();
-    if (mo % 3 === 0) { did = inputProject(); const k = (mo / 3) % 2; if (!did) did = (k ? passProject() : cargoProject()) || (k ? cargoProject() : passProject()); }
+    if (mo % 6 === 0 || saving >= 0) explore();
+    const save = idle > 0 && saving >= 0 && mo - saving < 36 && [...Array(256).keys()].some(p => !G().par[p] && V.parcelAdj(p));
+    if (mo % 3 === 0 && !save) { did = inputProject(); const k = (mo / 3) % 2; if (!did) did = (k ? passProject() : cargoProject()) || (k ? cargoProject() : passProject()); idle = did ? 0 : idle + 1; if (did) saving = -1; }
     if (mo % 2 === 0) manage(); return did; }
   // une partie complète : renvoie l'évolution année par année
   function run(years, opt = {}) {
@@ -2900,7 +2908,7 @@ function mkBot(hook){
     }
     return { rows, goals, built: stats.built };
   };
-  return { run, turn, stats };
+  return { run, turn, manage, stats };
 }
 // ====================== MODE SPECTATEUR : L'IA JOUE TOUTE SEULE ======================
 // Une partie neuve où le robot (14j-ia.js) prend une décision chaque mois de jeu, à la vitesse choisie par le joueur.
@@ -2908,12 +2916,17 @@ function mkBot(hook){
 // La caméra glisse vers chaque nouvelle ligne, et entre deux chantiers suit un véhicule au hasard.
 // Le joueur peut regarder ailleurs (la caméra le laisse faire 6 s), prendre la main, ou quitter.
 // Les parties spectateur ne sont jamais sauvegardées (saveLocal les ignore) : la partie du joueur reste intacte.
-const AI={bot:null,cam:null,veh:null,follow:true,m:-1,last:'',n:0,pend:[],tBuild:0};
+const AI={args:null,overT:0,lock:null,bot:null,cam:null,veh:null,follow:true,m:-1,last:'',n:0,pend:[],tBuild:0};
+// au-delà de AI_MAXL lignes l'IA ne fait plus que gérer (achats, ventes, rénovations) : la partie peut tourner des heures sans ralentir
+const AI_MAXL=120;
 function aiQuiet(f){QUIET++;try{return f()}finally{QUIET--}}
-function aiStart(){AI.bot=mkBot((txt,A,B)=>AI.pend.push([txt,A,B]));AI.m=G.month;AI.n=0;AI.last='';AI.cam=null;AI.veh=null;AI.tBuild=performance.now()}
+function aiStart(){AI.bot=mkBot((txt,A,B)=>AI.pend.push([txt,A,B]),{eager:true});AI.m=G.month;AI.n=0;AI.last='';AI.cam=null;AI.veh=null;AI.tBuild=performance.now()}
 function aiTick(){const bar=$('#aibar');if(!G||!G.ai){bar.style.display='none';return}
   if(!AI.bot)aiStart();
-  if(G.month!==AI.m&&!G.over){AI.m=G.month;const v0=view;aiQuiet(()=>AI.bot.turn());if(view!==v0)renderView();
+  aiWake(true);
+  // faillite : nouvelle partie au même endroit 15 s plus tard
+  if(G.over){if(!AI.overT)AI.overT=performance.now();else if(performance.now()-AI.overT>15000){AI.overT=0;closeSheet();aiPlay();speed=1;syncSpd()}return}
+  if(G.month!==AI.m&&!G.over){AI.m=G.month;const v0=view;aiQuiet(()=>G.lines.length<AI_MAXL?AI.bot.turn():AI.bot.manage());if(view!==v0)renderView();
     for(const [txt,A,B] of AI.pend.splice(0)){AI.n++;AI.last=txt;snd('build');AI.tBuild=performance.now();AI.veh=null;
       if(A&&B)AI.cam={x:((A.x+B.x)/2+.5)*T,y:((A.y+B.y)/2+.5)*T}}
     DIRTY=1}
@@ -2926,10 +2939,14 @@ function aiVehPos(v){const p=vehPos(v);return p&&{x:p.x*T,y:p.y*T}}
 function aiCam(dt,now){if(!G||!G.ai||!AI.follow||now-lastInput<6000)return;
   const tgt=AI.veh&&now-AI.tBuild>6000?aiVehPos(AI.veh):AI.cam;if(!tgt)return;
   const k=Math.min(1,dt*1.2),dx=tgt.x-cam.x,dy=tgt.y-cam.y;if(Math.abs(dx)+Math.abs(dy)<1)return;cam.x+=dx*k;cam.y+=dy*k;clampCam();DIRTY=1}
-function aiPlay(){if(G&&!G.ai&&(G.stations.length||hadLocal))saveLocal();
-  newGame(0,'normal','');G.techOff=!OPTS.tech;G.lastEry=ery();G.ai=1;G.tuto=null;aiStart();closeSheet();homeSpeed=1;hideHome();
+// écran maintenu allumé pendant le spectacle (fond d'écran) quand le navigateur le permet
+async function aiWake(on){try{if(on&&!AI.lock&&navigator.wakeLock&&!document.hidden){AI.lock=await navigator.wakeLock.request('screen');AI.lock.addEventListener('release',()=>{AI.lock=null})}
+  else if(!on&&AI.lock){await AI.lock.release();AI.lock=null}}catch(e){}}
+function aiPlay(o){if(o)AI.args=o;const a=AI.args||{};if(G&&!G.ai&&(G.stations.length||hadLocal))saveLocal();
+  newGame(0,a.diff||'normal',a.map||'',a.start||null);G.techOff=!OPTS.tech;G.lastEry=ery();G.ai=1;G.tuto=null;aiStart();closeSheet();homeSpeed=1;hideHome();
   const b=bbox();cam.x=(b.x0+b.x1)/2;cam.y=(b.y0+b.y1)/2;clampCam()}
 $('#aibar').addEventListener('click',e=>{const b=e.target.closest('[data-ai]');if(!b)return;const a=b.dataset.ai;
+  if(a!=='follow')aiWake(false);
   if(a==='follow'){AI.follow=!AI.follow;if(AI.follow)lastInput=0}
   else if(a==='take'){G.ai=0;AI.bot=null;G.slot=null;saveLocal();hadLocal=true;toast('🎮 La partie est à vous ! Elle est sauvegardée dans 📂 Mes parties.',true)}
   else if(a==='quit'){G.ai=0;AI.bot=null;let ok=false;try{const s=localStorage.getItem(KEY);if(s){deserialize(s);ok=true}}catch(e){}if(!ok)newGame(0,'normal',DEFAULT_MAP);showHome('main')}
@@ -3013,6 +3030,7 @@ function resize(){dpr=Math.min(window.devicePixelRatio||1,2);vw=innerWidth;vh=in
 addEventListener('resize',resize);
 // écran éteint ou application quittée : on sauvegarde et on met en pause (rien ne tourne en arrière-plan de toute façon)
 let hidPause=0;document.addEventListener('visibilitychange',()=>{if(!G)return;if(document.hidden){saveLocal();if(speed>0&&!home.classList.contains('open')){hidPause=speed;speed=0;syncSpd()}}
+  else if(hidPause&&G.ai){speed=hidPause;hidPause=0;syncSpd()}
   else if(hidPause){hidPause=0;toast('⏸️ Jeu mis en pause pendant votre absence : touchez 1× pour reprendre')}});
 // économie de batterie (option, activée par défaut) : 30 images/s au plus, et plus aucun dessin quand rien ne bouge
 let lastInput=performance.now(),lastDraw=0,drawn=0;
@@ -3040,7 +3058,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
