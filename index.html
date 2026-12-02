@@ -38,7 +38,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #bar button.on{background:#33414e}
 #bar button.on small{color:var(--acc)}
 #bar button .badge{position:absolute;top:6px;right:calc(50% - 20px);background:var(--acc);color:#1b1b1b;font-size:10px;font-weight:800;border-radius:8px;min-width:16px;height:16px;line-height:16px;padding:0 4px;display:none}
-#sheet{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));max-height:60vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--panel);border-radius:16px 16px 0 0;padding:6px 14px 16px;z-index:6;transform:translateY(120%);transition:transform .22s ease;touch-action:pan-y;box-shadow:0 -6px 24px rgba(0,0,0,.45);user-select:text}
+#sheet{overflow-x:hidden;position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));max-height:60vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--panel);border-radius:16px 16px 0 0;padding:6px 14px 16px;z-index:6;transform:translateY(120%);transition:transform .22s ease;touch-action:pan-y;box-shadow:0 -6px 24px rgba(0,0,0,.45);user-select:text}
 #sheet.open{transform:none}
 @media(min-width:760px){#sheet{left:auto;right:12px;width:400px;bottom:calc(70px + env(safe-area-inset-bottom));border-radius:16px;max-height:calc(100vh - 150px)}}
 .grip{width:40px;height:4px;border-radius:2px;background:#5a6875;margin:4px auto 8px}
@@ -48,7 +48,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 .sub{color:var(--mut);font-size:13px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
-.row .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row>span{min-width:0}
+.row .r{text-align:right;font-variant-numeric:tabular-nums;flex:0 1 auto;overflow-wrap:anywhere}
 .sec{margin:12px 0 4px;font-size:12px;color:var(--acc);font-weight:700}
 .btn{border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;background:var(--acc);color:#1b1b1b;min-height:42px}
 .btn.s{background:var(--panel2);color:var(--txt)}
@@ -126,6 +127,15 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 #home .hwarn{color:#f2b33d;font-size:13px;margin:12px 0 0}
 #home .hver{text-align:center;color:#6f7f8d;font-size:12px;margin-top:16px}
 #perf{position:fixed;left:8px;top:calc(58px + env(safe-area-inset-top));z-index:6;display:none;background:#000a;color:#9ff0be;font:12px ui-monospace,monospace;padding:3px 7px;border-radius:6px;pointer-events:none}
+/* mode court et parties enregistrées */
+#goal.scen{border-color:#5aa0d8}
+#goal.scen small{color:#c9d6e2;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#goal .hot{color:#ff8a7a;font-weight:700}
+#home .hcard{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;background:#1f2a33;border:1px solid #33414e;border-radius:14px;padding:10px 14px;margin:8px 0}
+#home .hcard.on{border-color:#f2b33d}
+#home .hcard b{grid-column:1}#home .hcard small{grid-column:1;color:#a3b3c1;font-size:12px}
+#home .hcard .hrec,#home .hcard .hact{grid-column:2;grid-row:1/span 2;text-align:right;display:flex;gap:6px;align-items:center}
+#home .hbig{text-align:center;font-size:34px;font-weight:800;color:#f2b33d;margin:6px 0}
 </style>
 </head>
 <body>
@@ -160,7 +170,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.8.11'; // remplacé par build.py
+const VER_TXT='0.9.0'; // remplacé par build.py
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
   pass:{n:'Passagers',i:'👤',r:3.5,c:'#e8e8e8'},
@@ -867,7 +877,7 @@ function unloadAt(v,l,st){
     if(h<thr&&h===best){
       const fs=stById(b.from),c=Object.assign({},b.c||{});c[key]=(c[key]||0)+(fs?Math.hypot(fs.x-st.x,fs.y-st.y):0);
       if(h===0){const o=stById(b.o)||fs,dist=o?Math.hypot(o.x-st.x,o.y-st.y):0,sh=payShare(st,b.t,b.q),pay=Math.round(b.q*CARGO[b.t].r*dist*DF().rev*(evOn('crisis')?.7:1)*sh);
-        earn(pay);payLines(c,pay);deliver(st,b.t,b.q);if(pay>0)floaters.push({x:st.x+.5,y:st.y,txt:(sh<.99?'📉 ':'')+'+'+fmt(pay),t:2,c:sh<.99?1:0})}
+        earn(pay);payLines(c,pay);deliver(st,b.t,b.q);if(pay>0)snd('coin',.35);if(pay>0)floaters.push({x:st.x+.5,y:st.y,txt:(sh<.99?'📉 ':'')+'+'+fmt(pay),t:2,c:sh<.99?1:0})}
       else{addLot(st,b.t,b.o,b.q,c);l.hq=(l.hq||0)+b.q;floaters.push({x:st.x+.5,y:st.y,txt:'📦 '+b.q+' '+CARGO[b.t].i,t:1.6,c:1})}
       moved+=b.q;return false}
     if(!(best<thr))return false; // plus aucun arrêt de la ligne ne rapproche de la destination : perdu
@@ -905,7 +915,7 @@ function deliver(st,t,q){
     for(const i of st.ci){const d=G.inds[i];if(!d||!d.on)continue;const need=jobsOf(d)-(d.wk||0);if(need>0){const w=Math.min(need,q);d.wk=(d.wk||0)+w;q-=w;if(q<=0)return}}
     const tw=G.towns[st.ct[0]];if(tw)tw.pass=(tw.pass||0)+q;return}
   for(const i of st.ci){const d=G.inds[i];if((IND[d.type].in||[]).includes(t)){d.stock[t]=(d.stock[t]||0)+q;ctDeliver('ind',d.id,t,q);return}}
-  for(const i of st.ct){const tw=G.towns[i];if(townNeeds(tw).includes(t)){tw.recv[t]=(tw.recv[t]||0)+q;ctDeliver('town',tw.id,t,q);return}}
+  for(const i of st.ct){const tw=G.towns[i];if(townNeeds(tw).includes(t)){tw.recv[t]=(tw.recv[t]||0)+q;ctDeliver('town',tw.id,t,q);if(G.scen)scenDel(tw,t,q);return}}
 }
 // ville comblée : au-delà de son besoin annuel (12 derniers mois + ce mois-ci), le surplus est payé SURPLUS du prix
 // → il vaut mieux desservir plusieurs villes que saturer la plus proche. Usines et voyageurs : toujours plein tarif.
@@ -977,7 +987,7 @@ function monthly(){
   if(ren)toast(`🔄 ${ren} véhicule(s) renouvelé(s) automatiquement`);
   // faillite
   if(G.money<0){G.neg=(G.neg||0)+1;
-    if(DF().bk){if(G.neg>=12){G.over=1;speed=0;document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',x.dataset.s==='0'));openView({k:'over'})}
+    if(DF().bk){if(G.neg>=12){G.over=1;speed=0;document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',x.dataset.s==='0'));openView({k:'over'});snd('lose',1)}
       else if(G.neg===1||G.neg%3===0)toast(`⚠️ Trésorerie négative depuis ${G.neg} mois : faillite au bout de 12 mois.`,true)}
     else if(G.neg===1)toast('⚠️ Trésorerie négative : empruntez ou réduisez vos dépenses.')}
   else G.neg=0;
@@ -1015,7 +1025,7 @@ function makeGoal(n){const k=n-GOALS.length,lvl=1+k*.35,y=ery(),R=rng((G.seed|0)
 function gval(g){if(g.k==='del')return dl(g.p)-g.base;if(g.k==='pop')return maxPop();if(g.k==='lines')return activeLines();if(g.k==='money')return G.fin.lInc;return 0}
 function curGoal(){if(G.goal<GOALS.length)return GOALS[G.goal];if(!G.cg)G.cg=makeGoal(G.goal);const g=G.cg;return{n:g.n,d:g.d,t:g.t,r:g.r,v:()=>gval(g)}}
 function checkGoals(){for(let i=0;i<5;i++){const g=curGoal();if(g.v()<g.t)break;
-  G.goal++;G.cg=null;G.tokens++;earn(g.r);toast(`🎯 Étape réussie : ${g.n} ! +1 concession et ${fmt(g.r)}`,true);
+  G.goal++;G.cg=null;G.tokens++;earn(g.r);snd('goal',1);toast(`🎯 Étape réussie : ${g.n} ! +1 concession et ${fmt(g.r)}`,true);
   if(!G.techOff&&G.goal*TECH_STEP<=TECH_MAX)toast(`⚙️ Progrès technique : inventions de ${ery()} (+${techAdv()} ans d’avance sur le calendrier)`)}
   ctCheck()}
 // ---------- contrats : livrer une quantité à une ville ou une usine avant une date ----------
@@ -1136,7 +1146,7 @@ function updVeh(v,dt){
     if(v.leg===0&&l.minLoad&&(v.ww||0)<40){const cap=capOf(v);if(cap>0&&load(v)<cap*l.minLoad){v.ww=(v.ww||0)+1;loadAt(v,l,stById(l.stops[0]));v.wait=1;return}}
     v.ww=0;
     if(!v.bd&&ageOf(v)>lifeOf(v)&&Math.random()<Math.min(.4,(ageOf(v)-lifeOf(v))*.04)){v.bd=1;v.wait=10;floaters.push({x:R.legs[v.leg].pts[0][0],y:R.legs[v.leg].pts[0][1]-.5,txt:'🔧 Panne',t:1.6,c:1});return}
-    v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg])}return}
+    v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg]);if(M.m==='rail'&&speed<=2)snd('whistle',9)}return}
   const lg=legOf(v,R);let k=v.k||0;while(k<lg.segL.length-1&&lg.cum[k+1]<=v.d)k++;v.k=k;
   const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
   v.d+=Math.min(M.s,lim)*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))/12*dt;
@@ -1201,7 +1211,7 @@ function doBuildStation(x,y,kind){
   const err=canPlaceStation(x,y);if(err){toast(err);return}
   const K=SK[kind];if(!can(K.c))return;spend(K.c);lastKind=kind;
   const st={id:G.nid++,x,y,kind,ext:0,pool:{},lots:{}};catchOf(st);st.name=stationName(st);G.stations.push(st);connectStation(st);recomputeAll();refreshAcc();
-  toast(`${K.i} « ${st.name} » : construction terminée`);stPrev=null;focusOn(x+.5,y+.5);openView({k:'station',id:st.id});
+  toast(`${K.i} « ${st.name} » : construction terminée`);snd('build');stPrev=null;focusOn(x+.5,y+.5);openView({k:'station',id:st.id});
 }
 // tracé effectif selon l'itinéraire choisi et le traitement des croisements (carrefour ou pont)
 const OVER_K=4;
@@ -1212,7 +1222,7 @@ function doBuildLink(){
   const E=edgeMap(m);if(path.every((q,i)=>!i||E.has(ekey(tkey(...path[i-1]),tkey(...q))))){toast('Ce tracé existe déjà : rien à construire');return}
   if(!can(cost))return;spend(cost);
   const n=addPath(path,m,lvl,1,false,!!build.over);tidyJunctions();rebuildTiles();
-  const st=structTxt(path,m);recomputeAll();toast(`${m==='rail'?'🛤️':'🛣️'} ${LV(m)[lvl].n} construite : ${fmt(cost)}${n>1?' · '+n+' tronçons':''}${st?' · '+st:''}`);
+  const st=structTxt(path,m);recomputeAll();snd('build');toast(`${m==='rail'?'🛤️':'🛣️'} ${LV(m)[lvl].n} construite : ${fmt(cost)}${n>1?' · '+n+' tronçons':''}${st?' · '+st:''}`);
   // on enchaîne depuis l'arrivée (qui est maintenant un nœud du réseau)
   const nb=nodeAt(path[path.length-1][0],path[path.length-1][1],m);build={a:nb&&!isJunc(nb)?nb:{x:b.x,y:b.y,name:nodeName(nb?.id),pt:1},b:null,path:null,cost:0,mode:m,lvl};closeSheet();updHint();
 }
@@ -1251,7 +1261,7 @@ function buyVeh(lineId,model,cls){
   const l=lineById(lineId),M=VM[model];if(!l||!M)return;
   if(M.m==='rail'&&LR[l.id]?.ok){const bl=blockingLink(l);if(bl){toast(`⛔ ${RAILL[bl.lvl||1].n} entre ${nodeName(bl.a)} et ${nodeName(bl.b)} : ${railCap(bl)} train(s) maximum. Améliorez la voie (évitement = 2 trains, double = sans limite).`,true);return}}
   const c=M.k==='pass'?'pass':(cls||lastCls);if(M.k==='cargo')lastCls=c;
-  const wg=M.m==='rail'?Array(Math.min(3,M.mw)).fill(c):undefined,price=M.p+(wg?wg.length:0)*(M.wp||0);if(!can(price))return;spend(price);
+  const wg=M.m==='rail'?Array(Math.min(3,M.mw)).fill(c):undefined,price=M.p+(wg?wg.length:0)*(M.wp||0);if(!can(price))return;spend(price);snd('buy');
   const n=G.vehs.filter(x=>x.line===lineId).length;
   const v={id:G.nid++,model,line:lineId,leg:0,d:0,k:0,st:'load',wait:.5,cargo:[],py:0,ply:0,born:G.month};
   if(wg)v.wg=wg;else if(M.k==='cargo')v.body=c;
@@ -1584,6 +1594,32 @@ function tap(px,py){
     openView({k:'draft'});updHint();
   }
 }
+// ====================== SONS ======================
+// Petits sons synthétisés (Web Audio, aucun fichier) : livraison payée, construction, achat, étape réussie, alerte, sifflet.
+// Désactivables dans les options et le menu (OPTS.snd). Le contexte audio n'est créé qu'après un premier geste (règle des navigateurs).
+const SND={ctx:null,last:{}};
+function sndCtx(){
+  if(typeof OPTS==='undefined'||!OPTS.snd)return null;
+  if(!SND.ctx){try{SND.ctx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return null}}
+  if(SND.ctx.state==='suspended')SND.ctx.resume().catch(()=>{});
+  return SND.ctx}
+function tone(f,t0,d,type,v,f2){const c=SND.ctx,o=c.createOscillator(),g=c.createGain(),t=c.currentTime+t0;
+  o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+d+.05)}
+const SNDS={
+  coin:()=>{tone(1318,0,.07,'square',.025);tone(1760,.055,.13,'square',.025)},
+  build:()=>{tone(190,0,.14,'triangle',.11,85);tone(330,.07,.08,'triangle',.05,220)},
+  buy:()=>{tone(660,0,.08,'triangle',.06);tone(990,.07,.12,'triangle',.06)},
+  goal:()=>{[523,659,784,1047].forEach((f,i)=>tone(f,i*.11,.28,'triangle',.07))},
+  lose:()=>{[392,330,262].forEach((f,i)=>tone(f,i*.16,.3,'triangle',.06))},
+  warn:()=>{tone(240,0,.2,'sawtooth',.03,180)},
+  whistle:()=>{tone(1175,0,.45,'sine',.03);tone(1480,0,.45,'sine',.02)},
+  tick:()=>tone(1000,0,.03,'sine',.025)};
+// n = nom du son ; gap = intervalle minimal entre deux sons identiques (s), pour ne pas saturer en vitesse ×8
+function snd(n,gap){const c=sndCtx();if(!c)return;const t=performance.now();if(t-(SND.last[n]||0)<(gap??.12)*1000)return;SND.last[n]=t;try{SNDS[n]()}catch(e){}}
+// premier geste : débloque l'audio
+addEventListener('pointerdown',()=>{if(OPTS.snd)sndCtx()},{once:true});
 // ====================== UI ======================
 const sheet=$('#sheet');
 sheet.addEventListener('pointerdown',()=>sheetTouch=performance.now());
@@ -1726,8 +1762,8 @@ function renderView(keep){
     ${vs.some(x=>BLOCK.has(x.id))?`<p class="warn">⛔ ${vs.filter(x=>BLOCK.has(x.id)).length} train(s) bloqué(s) en gare : la voie est pleine. ${S.full?`<button class="btn s sm" data-a="olink" data-id="${S.full.id}">Améliorer la voie</button>`:''}</p>`:''}
     ${vs.some(x=>VM[x.model].elec)&&R&&!R.elecOK?`<p class="warn">⚡ Locomotive électrique à l’arrêt : toute la ligne doit être en voie électrifiée.</p>`:''}
     <div class="row"><span>Recette cette année</span><span class="r">${fmt(l.py)}</span></div>
-    <div class="row"><span>Année passée : recette − entretien</span><span class="r">${fmt(l.ply||0)} − ${fmt(cost)} = <b style="color:var(${marg>=0?'--good':'--bad'})">${fmt(marg)}</b></span></div>
-    ${l.hq||l.lhq?`<div class="row"><span>📦 Apporté aux entrepôts</span><span class="r">${fmtN(l.hq||0)} cette année · ${fmtN(l.lhq||0)} l’an passé</span></div>`:''}
+    <div class="row"><span>Marge l’an passé<br><span class="sub">recette ${fmt(l.ply||0)} − entretien ${fmt(cost)}</span></span><span class="r"><b style="color:var(${marg>=0?'--good':'--bad'})">${fmt(marg)}</b></span></div>
+    ${l.hq||l.lhq?`<div class="row"><span>📦 Apporté aux entrepôts<br><span class="sub">${fmtN(l.lhq||0)} l’an passé</span></span><span class="r">${fmtN(l.hq||0)}<br><span class="sub">cette année</span></span></div>`:''}
     <p class="sub">La recette d’une livraison est partagée entre toutes les lignes qui l’ont transportée, au prorata de leur distance.</p>
     ${(()=>{const F=lineFlows(l);return F.length?`<div class="sec">Marchandises</div>${F.map(f=>`<div class="row"><span>${f.ok?'':'⚠️ '}${ci(f.t)} · ${esc(f.from)}<br><span class="sub">${f.txt}</span></span><button class="btn s sm" data-a="lpri" data-id="${l.id}" data-s="${f.sid}" data-t="${f.t}">${PRI_TXT[f.pr]}</button></div>`).join('')}<p class="sub">Chargement à chaque arrêt : « Auto » partage la place selon les quantités en attente ; « ⭐ Priorité » remplit d’abord avec cette marchandise ; « 🚫 Ignorer » ne la charge pas à cet arrêt.</p>`:''})()}
     <div class="sec">Réglages</div>
@@ -1797,6 +1833,7 @@ function renderView(keep){
     <p class="warn">La partie en cours sera remplacée.</p>
     <div class="btns"><button class="btn" data-a="ngo" data-d="${dk}" data-m="${mk}">Commencer</button><button class="btn s" data-a="close">Annuler</button></div>`;
   }
+  else if(v.k==='scen'){if(!G.scen){closeSheet();return}h=scenView()}
   else if(v.k==='over'){
     h=`<div class="sh-h"><h3>💥 Faillite</h3></div>
     <p>Votre compagnie est restée 12 mois dans le rouge. Les créanciers ont saisi le réseau en ${MONTHS[G.month%12]} ${year()}.</p>
@@ -1858,10 +1895,11 @@ function renderView(keep){
     <div class="btns"><button class="btn" data-a="help">Comment jouer</button><button class="btn s" data-a="prod">📖 Production</button></div>
     <div class="btns"><button class="btn s" data-a="fin">💰 Finances</button></div>
     <div class="row"><span>⚙️ Progrès technique accéléré<br><span class="sub">Chaque étape réussie avance de ${TECH_STEP} ans les inventions, industries et besoins (${TECH_MAX} ans au plus). Le calendrier ne saute jamais. Actuellement : ${techAdv()?'+'+techAdv()+' ans':'aucune avance'}.</span></span><button class="btn sm ${G.techOff?'s':''}" data-a="tech">${G.techOff?'Désactivé':'Activé'}</button></div>
+    <div class="row"><span>🔊 Sons<br><span class="sub">Petits sons discrets : livraison payée, construction, achat, étape, alerte.</span></span><button class="btn s sm" data-a="sndt">${OPTS.snd?'Activés':'Coupés'}</button></div>
     <div class="btns"><button class="btn s" data-a="save">💾 Sauvegarder</button><button class="btn s" data-a="export">Exporter</button><button class="btn s" data-a="import">Importer</button></div>
     <p class="sub">${cloud.ok?'☁️ Sauvegarde en ligne active (chaque année de jeu et à chaque 💾) : reprenez sur un autre appareil.':'Sauvegarde sur cet appareil uniquement.'}</p>
     <div class="btns"><button class="btn" data-a="home">🏠 Accueil</button><button class="btn d" data-a="newgame">Nouvelle partie</button></div>
-    <p class="sub">${esc(mapTitle())} · difficulté ${DF().n} · version 0.8.11</p>`;
+    <p class="sub">${esc(mapTitle())} · difficulté ${DF().n} · version ${VER_TXT}</p>`;
   }
   else if(v.k==='help'){
     h=`<div class="sh-h"><h3>Comment jouer</h3><button class="x" data-a="close">✕</button></div>
@@ -1898,6 +1936,8 @@ function renderView(keep){
 }
 const ACT={
   close:closeSheet,
+  scquit:d=>{const b=sheet.querySelector('[data-a="scquit"]');if(b&&!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer l’abandon';return}closeSheet();scenEnd(false,true)},
+  sndt:()=>{OPTS.snd=!OPTS.snd;saveOpts();if(OPTS.snd)snd('tick',0);renderView(true)},
   cancel:()=>{stPrev=null;closeSheet()},
   bst:d=>doBuildStation(+d.x,+d.y,lastKind),
   smod:d=>upgradeStation(+d.id,d.m),
@@ -1975,36 +2015,31 @@ function setMode(m){
 document.querySelectorAll('#bar button[data-m]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.m)));
 document.querySelectorAll('#bar button[data-p]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.p;if(view&&view.k===k){closeSheet();return}if(mode!=='view')setMode('view');openView({k})}));
 $('#money').addEventListener('click',()=>{if(view&&view.k==='fin'){closeSheet();return}openView({k:'fin'})});
-$('#goal').addEventListener('click',()=>{if(mode!=='view')setMode('view');openView({k:'goals'})});
+$('#goal').addEventListener('click',()=>{if(mode!=='view')setMode('view');openView({k:scenOn()?'scen':'goals'})});
 document.querySelectorAll('#spd button').forEach(b=>b.addEventListener('click',()=>{if(G&&G.over){openView({k:'over'});return}speed=+b.dataset.s;document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',x===b))}));
 function toast(msg,big){const el=document.createElement('div');el.textContent=msg;if(big)el.className='big';$('#toast').appendChild(el);setTimeout(()=>el.remove(),big?5000:3200);while($('#toast').children.length>3)$('#toast').firstChild.remove()}
 updGoalChip.k=0;
-function updGoalChip(){const el=$('#goal'),g=curGoal();
+function updGoalChip(){const el=$('#goal'),g=curGoal();el.classList.toggle('scen',scenOn());
+  if(scenOn()){scenChip(el);el.classList.remove('done');return}
   const val=Math.max(0,Math.min(g.v(),g.t)),pc=Math.round(val/g.t*100);
   el.innerHTML=`🎯 ${esc(g.n)} <i><b style="width:${pc}%"></b></i> ${G.ct.active.length?`📜${G.ct.active.length}`:''} ${G.tokens?`<span style="color:var(--acc)">🗺️×${G.tokens}</span>`:''}`;
-  el.classList.toggle('done',G.tokens>0);if(G.month!==updGoalChip.m||!(updGoalChip.k++%6)){updGoalChip.m=G.month;const n=alerts().length,ab=$('#alb');ab.textContent=n;ab.style.display=n?'block':'none'}const b=$('#tokb');b.textContent=G.tokens;b.style.display=G.tokens?'block':'none'}
+  el.classList.toggle('done',G.tokens>0);if(G.month!==updGoalChip.m||!(updGoalChip.k++%6)){updGoalChip.m=G.month;const n=alerts().length,ab=$('#alb');if(n>(updGoalChip.n??n))snd('warn',4);updGoalChip.n=n;ab.textContent=n;ab.style.display=n?'block':'none'}const b=$('#tokb');b.textContent=G.tokens;b.style.display=G.tokens?'block':'none'}
 
 // ====================== ÉCRAN D'ACCUEIL ======================
 // Plein écran au lancement (le jeu est en pause derrière) : continuer, nouvelle partie (type, carte, taille, époque,
 // difficulté, options), scénarios et records (à venir, grisés), options, aide, import.
 const home=$('#home');let homeSt={p:'main'},homeSpeed=1;
 const OPTKEY='voiesconvois.opts';
-let OPTS={tech:true,perf:false,seenHelp:false};try{Object.assign(OPTS,JSON.parse(localStorage.getItem(OPTKEY)||'{}'))}catch(e){}
+let OPTS={tech:true,perf:false,seenHelp:false,snd:true};try{Object.assign(OPTS,JSON.parse(localStorage.getItem(OPTKEY)||'{}'))}catch(e){}
 const saveOpts=()=>{try{localStorage.setItem(OPTKEY,JSON.stringify(OPTS))}catch(e){}};
-const SCENARIOS=[
-  ['🚂','Le rail du Limousin','Limoges, 1850 · 20 min','Relier Limoges à Saint-Junien et Ambazac avant 1860 avec 300 000 €.'],
-  ['⛏️','Le charbon de la Loire','Saint-Étienne, 1875 · 30 min','Alimenter les aciéries en charbon et faire passer la ville à 20 000 habitants.'],
-  ['🏔️','Franchir les Alpes','Grenoble, 1900 · 30 min','Ouvrir une ligne vers Chambéry malgré les pentes, sans faire faillite.'],
-  ['🚗','Désengorger Paris','Paris, 1960 · 10 min','Faire passer la circulation sous 60 % de saturation sur les grands axes.'],
-  ['🌾','Nourrir Bordeaux','Bordeaux, 1850 · 5 min','Livrer 1 000 pains en un an.']];
 function homeBtn(a,ic,t,sub,{dis=false,on=false,data=''}={}){return`<button class="hb${on?' on':''}" data-h="${a}" ${data} ${dis?'disabled':''}><span class="hi">${ic}</span><span class="ht"><b>${t}</b>${sub?`<small>${sub}</small>`:''}</span>${dis?'<span class="soon">bientôt</span>':''}</button>`}
 function renderHome(){const s=homeSt;let h='';
   if(s.p==='main'){const fresh=!hadLocal&&!G.stations.length;
     h=`<div class="hlogo">🚂</div><h1>Voies et Convois</h1><p class="hsub">Bâtissez un réseau de transport, de la diligence à l’autoroute.</p>
-    ${fresh?'':homeBtn('cont','▶️','Continuer',`${esc(mapTitle())} · ${MONTHS[G.month%12]} ${year()} · ${fmtS(G.money)}`)}
-    ${homeBtn('new','🆕','Nouvelle partie','Choisir le type de partie, la carte et la difficulté')}
-    ${homeBtn('scen','🎯','Scénarios','Parties courtes de 5 à 30 minutes',{dis:false})}
-    ${homeBtn('rec','🏆','Records','Vos meilleurs résultats',{dis:true})}
+    ${fresh?'':homeBtn('cont','▶️','Continuer',`${G.scen&&!G.scen.free?scenById(G.scen.id).i+' '+esc(scenById(G.scen.id).t):esc(mapTitle())} · ${MONTHS[G.month%12]} ${year()} · ${fmtS(G.money)}`)}
+    ${homeBtn('new','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit')}
+    ${homeBtn('scen','⏱️','Partie courte','Scénarios de 5 à 30 minutes et défi chronométré')}
+    <div class="hrow">${homeBtn('saves','📂','Mes parties',slotIdx().length+' sauvegardée(s)')}${homeBtn('rec','🏆','Records','')}</div>
     <div class="hrow">${homeBtn('help','❓','Comment jouer','')}${homeBtn('opts','⚙️','Options','')}</div>
     ${homeBtn('imp','📥','Importer une partie','Coller un texte de sauvegarde exporté')}
     <p class="hver">version ${VER_TXT}</p>`}
@@ -2012,7 +2047,7 @@ function renderHome(){const s=homeSt;let h='';
     const picks=['Limoges','Paris','Lyon','Marseille','Bordeaux','Lille','Strasbourg','Brest','Grenoble','Toulouse','Nantes','Clermont-Ferrand'].map(n=>frCommunes().find(c=>c.n===n)).filter(Boolean);
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Nouvelle partie</h2></div>
     <div class="hsec">1. Type de partie</div>
-    <div class="hgrid">${homeBtn('x','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit',{on:true})}${homeBtn('x','⏱️','Partie courte','Scénario de 5 à 30 min',{dis:true})}${homeBtn('x','🏁','Défi chronométré','Score en temps limité',{dis:true})}</div>
+    <div class="hgrid">${homeBtn('x','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit',{on:true})}${homeBtn('scen','⏱️','Partie courte','Scénario de 5 à 30 min')}${homeBtn('scen','🏁','Défi chronométré','Score en 10 minutes')}</div>
     <div class="hsec">2. Carte</div>
     <div class="hgrid">${homeBtn('map','🎲','Monde imaginaire','Différent à chaque partie',{on:!mk,data:'data-m=""'})}${homeBtn('x','🇫🇷',M?M+' et ses environs':'Une commune de France',M?'Vraies communes, rivières, côtes, relief':'Choisissez ci-dessous',{on:!!mk})}</div>
     <input id="hq" type="search" placeholder="🔎 Commune de départ (ex. Limoges, st yrieix…)" autocomplete="off"><div id="hr"></div>
@@ -2025,17 +2060,38 @@ function renderHome(){const s=homeSt;let h='';
     <div class="hgrid">${Object.entries(DIFFS).map(([k,d])=>homeBtn('diff',k==='facile'?'🙂':k==='normal'?'😐':k==='difficile'?'😬':'🎩',d.n,'départ '+fmtS(d.m),{on:(s.diff||'normal')===k,data:`data-d="${k}"`})).join('')}</div>
     <div class="hsec">6. Options</div>
     ${homeBtn('tech','⚙️','Progrès technique accéléré '+(OPTS.tech?'✅':'⛔'),'Chaque étape réussie avance de 2 ans les inventions ; le calendrier ne saute jamais')}
-    ${hadLocal||G.stations.length?'<p class="hwarn">La partie en cours sera remplacée (pensez à l’exporter depuis le menu si vous voulez la garder).</p>':''}
+    ${hadLocal||G.stations.length?'<p class="hsub">La partie en cours reste dans 📂 Mes parties.</p>':''}
     <button class="hgo" data-h="go">▶️ Commencer</button>`}
   else if(s.p==='scen'){
-    h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Scénarios</h2></div>
-    <p class="hsub">Des parties courtes avec un objectif, une carte et une durée imposés, et un classement personnel. En préparation : voici ce qui arrive.</p>
-    ${SCENARIOS.map(([i,t,w,d])=>homeBtn('x',i,t,w+'<br>'+d,{dis:true})).join('')}`}
+    h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Partie courte</h2></div>
+    <p class="hsub">Un objectif, une carte et une durée imposés. La durée est donnée à vitesse ×1 (1 minute = 3 mois de jeu) : la pause ne compte pas, les vitesses ×2 à ×8 l’accélèrent.</p>
+    ${SCEN.map(S=>{const r=REC[S.id];const rec=r&&r.best!=null?(S.goal.k==='score'?' · 🏆 '+fmtS(r.best):' · 🏆 '+starsTxt(r.stars||0)):'';
+      return homeBtn('sgo',S.i,S.t,`${S.map?esc(S.map.slice(3)):'Monde imaginaire'} · 1850 · ${S.min} min${rec}<br>${esc(S.d)}`,{data:`data-id="${S.id}"`})}).join('')}
+    ${G.stations.length||hadLocal?'<p class="hsub">La partie en cours reste dans 📂 Mes parties.</p>':''}`}
+  else if(s.p==='rec'){
+    h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Records</h2></div>
+    ${SCEN.map(S=>{const r=REC[S.id]||{n:0,w:0};return`<div class="hcard"><b>${S.i} ${esc(S.t)}</b><small>${r.n?`${r.n} partie(s) · ${r.w} réussie(s)`:'Pas encore joué'}</small>
+      <span class="hrec">${S.goal.k==='score'?(r.best!=null?'🏆 '+fmtS(r.best):'—'):(r.best!=null?starsTxt(r.stars||0)+' · '+mmss(r.best*MONTH_SEC):'—')}</span></div>`}).join('')}
+    <p class="hsub">Étoiles : ★★★ en moins de la moitié du temps, ★★ en moins des trois quarts, ★ dans le temps. Le temps affiché est le meilleur, à vitesse ×1.</p>`}
+  else if(s.p==='saves'){const ix=slotIdx();
+    h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Mes parties</h2></div>
+    ${ix.map(x=>`<div class="hcard${x.id===G.slot?' on':''}"><b>${x.i} ${esc(x.name)}${x.id===G.slot?' <small>· en cours</small>':''}</b><small>${esc(x.date)} · ${fmtS(x.money)} · ${x.lines} ligne(s) · ${x.short?(x.end?'scénario terminé':'partie courte'):'partie libre'}<br>enregistrée ${new Date(x.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>
+      <span class="hact">${x.id===G.slot?'<button class="chip on" data-h="cont">▶️ Reprendre</button>':`<button class="chip" data-h="load" data-id="${x.id}">▶️ Charger</button><button class="chip" data-h="sdel" data-id="${x.id}">🗑️</button>`}</span></div>`).join('')||'<p class="hsub">Aucune partie enregistrée.</p>'}
+    <p class="hsub">Les parties sont enregistrées sur cet appareil (12 au plus, les plus anciennes sont oubliées au-delà). Pour en garder une ailleurs : menu → Exporter.</p>`}
+  else if(s.p==='end'){const sc=G.scen,S=sc&&scenById(sc.id);if(!S){s.p='main';return renderHome()}const P=scenProg();
+    const title=sc.quit?'Scénario abandonné':S.goal.k==='score'?'⏰ Temps écoulé':sc.win?'🏁 Objectif atteint !':'⏰ Temps écoulé';
+    h=`<div class="hlogo">${sc.quit?'🏳️':sc.win?'🏆':'⏰'}</div><h1>${title}</h1><p class="hsub">${S.i} ${esc(S.t)}</p>
+    ${S.goal.k==='score'&&!sc.quit?`<p class="hbig">${fmtS(sc.score)}</p><p class="hsub">${sc.best?'🎉 Nouveau record !':'Record : '+fmtS(REC[S.id].best)}</p>`:''}
+    ${sc.win&&S.goal.k!=='score'?`<p class="hbig">${starsTxt(sc.stars)}</p><p class="hsub">En ${mmss(sc.used*MONTH_SEC)} sur ${S.min}:00${sc.best?' · 🎉 nouveau record !':''}</p>`:''}
+    ${!sc.win&&!sc.quit&&S.goal.k!=='score'?`<p class="hsub">Avancement : ${P.txt}. Presque !</p>`:''}
+    <button class="hgo" data-h="sgo" data-id="${S.id}">🔁 Rejouer</button>
+    ${homeBtn('free','🗺️','Continuer en partie libre','Garder ce réseau et jouer sans limite de temps')}
+    ${homeBtn('scen','⏱️','Autre scénario','')}${homeBtn('main','🏠','Accueil','')}`}
   else if(s.p==='opts'){
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Options</h2></div>
     ${homeBtn('tech','⚙️','Progrès technique accéléré '+(OPTS.tech?'✅':'⛔'),'Pour les nouvelles parties (se change aussi en cours de partie, dans le menu)')}
     ${homeBtn('perf','📊','Afficher les performances '+(OPTS.perf?'✅':'⛔'),'Images par seconde et temps de calcul, en haut à gauche (pour les tests)')}
-    ${homeBtn('x','🔊','Sons','Petits sons discrets, désactivables',{dis:true})}
+    ${homeBtn('snd','🔊','Sons '+(OPTS.snd?'✅':'⛔'),'Petits sons discrets : livraison, construction, achat, étape, alerte')}
     ${homeBtn('x','🌙','Économie de batterie','30 images/s, pause du rendu à l’arrêt',{dis:true})}`}
   home.innerHTML=`<div class="hin">${h}</div>`;home.classList.add('open');
   if(s.p==='new'){const q=$('#hq');q.addEventListener('input',()=>{$('#hr').innerHTML=frSearch(q.value).map(c=>`<button class="hres" data-h="map" data-m="${esc(frKey(c,homeSt.km||100))}">📍 <b>${esc(c.n)}</b> <small>${fmtN(c.h)} hab.</small></button>`).join('')})}}
@@ -2044,13 +2100,119 @@ function hideHome(){home.classList.remove('open');speed=homeSpeed||1;syncSpd()}
 function syncSpd(){document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',+x.dataset.s===speed))}
 const HACT={
   main:()=>{homeSt.p='main';renderHome()},new:()=>{homeSt.p='new';renderHome()},scen:()=>{homeSt.p='scen';renderHome()},opts:()=>{homeSt.p='opts';renderHome()},
-  cont:()=>hideHome(),help:()=>{hideHome();speed=0;syncSpd();openView({k:'help'})},imp:()=>{hideHome();speed=0;syncSpd();openView({k:'io',mode:'import'})},
+  rec:()=>{homeSt.p='rec';renderHome()},saves:()=>{homeSt.p='saves';renderHome()},
+  sgo:d=>{if(G&&(G.stations.length||hadLocal))saveLocal();scenStart(d.id)},
+  load:d=>{if(G)saveLocal();if(loadSlot(d.id)){homeSpeed=G.scen&&!G.scen.free&&G.scen.done!=null?0:1;hideHome();toast('📂 Partie chargée')}},
+  sdel:d=>{const b=home.querySelector(`[data-h="sdel"][data-id="${d.id}"]`);if(b&&!b.dataset.c){b.dataset.c=1;b.textContent='Supprimer ?';return}delSlot(d.id);renderHome()},
+  free:()=>{if(G.scen){G.scen.free=true;const old=G.slot;G.slot=null;saveLocal();if(old&&old!==G.slot)delSlot(old)}homeSpeed=1;hideHome();toast('🗺️ Partie libre : plus de limite de temps')},
+  snd:()=>{OPTS.snd=!OPTS.snd;saveOpts();if(OPTS.snd)snd('tick',0);renderHome()},
+  cont:()=>{if(G.scen&&!G.scen.free&&G.scen.done!=null){homeSt.p='end';renderHome();return}hideHome()},help:()=>{hideHome();speed=0;syncSpd();openView({k:'help'})},imp:()=>{hideHome();speed=0;syncSpd();openView({k:'io',mode:'import'})},
   map:d=>{homeSt.map=d.m||'';renderHome();home.scrollTop=0},diff:d=>{homeSt.diff=d.d;renderHome()},
   tech:()=>{OPTS.tech=!OPTS.tech;saveOpts();renderHome()},perf:()=>{OPTS.perf=!OPTS.perf;saveOpts();$('#perf').style.display=OPTS.perf?'block':'none';renderHome()},
-  go:()=>{newGame(0,homeSt.diff||'normal',homeSt.map||'');G.techOff=!OPTS.tech;G.lastEry=ery();closeSheet();saveLocal();hadLocal=true;homeSpeed=1;hideHome();
+  go:()=>{if(G&&(G.stations.length||hadLocal))saveLocal();newGame(0,homeSt.diff||'normal',homeSt.map||'');G.techOff=!OPTS.tech;G.lastEry=ery();closeSheet();saveLocal();hadLocal=true;homeSpeed=1;hideHome();
     if(!OPTS.seenHelp){OPTS.seenHelp=true;saveOpts();speed=0;syncSpd();openView({k:'help'})}},
 };
 home.addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b||b.disabled)return;const f=HACT[b.dataset.h];if(f)f(b.dataset)});
+// ====================== MODE COURT : SCÉNARIOS ET RECORDS ======================
+// Durée annoncée à vitesse ×1 : 1 minute = 3 mois de jeu (un mois = 20 s). Le temps compte en mois de jeu :
+// la pause ne le consomme pas (on peut construire tranquillement dans le train), les vitesses ×2 à ×8 l'accélèrent.
+const MPM=3,RECKEY='voiesconvois.rec';
+const SCEN=[
+  {id:'pain',i:'🌾',t:'Nourrir Bordeaux',map:'fr@Bordeaux',min:5,m0:300000,diff:'normal',goal:{k:'del',g:['bread','veg'],town:'Bordeaux',q:80},
+    d:'Livrez 80 vivres (🍞 pain ou 🥕 légumes) aux habitants de Bordeaux.'},
+  {id:'voy',i:'🧳',t:'Premiers voyageurs',map:'fr@Limoges',min:10,m0:250000,diff:'normal',goal:{k:'pass',q:600},
+    d:'Transportez 600 voyageurs entre Limoges et les villages voisins.'},
+  {id:'bois',i:'🪵',t:'La filière bois',map:'',min:10,m0:300000,diff:'normal',goal:{k:'del',g:['planks'],q:150},
+    d:'Monde imaginaire : livrez 150 planches aux villes (forêt → scierie → ville).'},
+  {id:'rail',i:'🚂',t:'Le rail du Limousin',map:'fr@Limoges',min:20,m0:1600000,diff:'normal',goal:{k:'link',towns:['Limoges','Saint-Junien','Ambazac'],mode:'rail',q:800},
+    d:'Reliez Limoges, Saint-Junien et Ambazac par le rail, trains en service, puis transportez 800 voyageurs.'},
+  {id:'mag',i:'🎩',t:'Le magnat',map:'',min:30,m0:300000,diff:'difficile',goal:{k:'money',q:1500000},
+    d:'Monde imaginaire, difficulté Difficile : atteignez 1,5 M€ de trésorerie nette (emprunts déduits).'},
+  {id:'defi',i:'🏁',t:'Défi chronométré',map:'',min:10,m0:400000,diff:'normal',goal:{k:'score'},
+    d:'10 minutes sur un monde imaginaire : gagnez le plus d’argent possible. Score = trésorerie nette gagnée.'}];
+const scenById=id=>SCEN.find(s=>s.id===id);
+let REC={};try{REC=JSON.parse(localStorage.getItem(RECKEY)||'{}')}catch(e){}
+const saveRec=()=>{try{localStorage.setItem(RECKEY,JSON.stringify(REC))}catch(e){}};
+const scenOn=()=>!!(G&&G.scen&&!G.scen.free);
+const starsTxt=n=>'★'.repeat(n)+'☆'.repeat(3-n);
+
+// ville d'une carte réelle : la rend visible (zone débloquée) si besoin, puis la retrouve parmi les villes du jeu
+function scenTown(name){let tw=G.towns.find(t=>t.name===name);if(tw)return tw;
+  const R=RM&&RM();const e=R&&R.towns.find(t=>t[0]===name);if(!e)return null;
+  const p=((e[2]/P)|0)*PN+((e[1]/P)|0);G.par[p]=1;reveal();computeTownGrid();
+  return G.towns.find(t=>t.name===name)||G.towns.filter(townVis).sort((a,b)=>Math.hypot(a.x-e[1],a.y-e[2])-Math.hypot(b.x-e[1],b.y-e[2]))[0]||null}
+
+function scenStart(id){const S=scenById(id);if(!S)return;
+  newGame(0,S.diff,S.map);G.slot='sc-'+id;G.techOff=!OPTS.tech;G.lastEry=ery();G.money=S.m0;
+  G.scen={id,end:G.month+S.min*MPM,m0:S.m0,p0:G.del.pass||0,del:0,done:null};
+  const g=S.goal;
+  if(g.town){const tw=scenTown(g.town);if(tw){g.g.forEach(t=>{if(!tw.needs.includes(t))tw.needs.push(t)});G.scen.tw=tw.id}}
+  if(g.k==='del'&&!g.town){const tw=G.towns.filter(townVis).sort((a,b)=>b.pop-a.pop).slice(0,3);tw.forEach(t=>g.g.forEach(x=>{if(!t.needs.includes(x))t.needs.push(x)}))}
+  if(g.towns){G.scen.tws=g.towns.map(n=>scenTown(n)?.id).filter(x=>x!=null);
+    // toute la zone entre les villes à relier est ouverte d'emblée (pas besoin de concessions pour tracer)
+    const T=G.scen.tws.map(i=>G.towns[i]),px=T.map(t=>(t.x/P)|0),py=T.map(t=>(t.y/P)|0);
+    for(let y=Math.min(...py);y<=Math.max(...py);y++)for(let x=Math.min(...px);x<=Math.max(...px);x++)G.par[y*PN+x]=1;reveal();computeTownGrid()}
+  afterLoad();const b=bbox();cam.x=(b.x0+b.x1)/2;cam.y=(b.y0+b.y1)/2;clampCam();
+  closeSheet();saveLocal();hadLocal=true;homeSpeed=0;hideHome();openView({k:'scen'})}
+
+// livraison à une ville (appelé par deliver) : compte pour un objectif « livrer »
+function scenDel(tw,t,q){const s=G.scen;if(!s||s.done!=null)return;const g=scenById(s.id)?.goal;if(!g||g.k!=='del'||!g.g.includes(t))return;if(s.tw!=null&&tw.id!==s.tw)return;s.del+=q}
+
+function railServed(tw){return G.stations.filter(s=>s.ct.includes(tw.id)&&G.lines.some(l=>l.mode==='rail'&&l.stops.includes(s.id)&&LR[l.id]?.ok&&G.vehs.some(v=>v.line===l.id)))}
+function linkState(){const tws=(G.scen.tws||[]).map(i=>G.towns[i]).filter(Boolean),S=tws.map(railServed),ok=S.filter(a=>a.length).length;
+  if(!tws.length||ok<tws.length)return{ok,n:tws.length,con:false};
+  const adj=new Map(),add=(a,b)=>{if(!adj.has(a))adj.set(a,[]);adj.get(a).push(b)};for(const L of G.links)if(L.mode==='rail'){add(L.a,L.b);add(L.b,L.a)}
+  const seen=new Set(S[0].map(s=>s.id)),q=[...seen];while(q.length){const a=q.pop();for(const b of adj.get(a)||[])if(!seen.has(b)){seen.add(b);q.push(b)}}
+  return{ok,n:tws.length,con:S.every(a=>a.some(s=>seen.has(s.id)))}}
+// avancement : v / t (t=0 : pas de cible, score libre) et texte court pour la barre du haut
+function scenProg(){const s=G.scen,S=scenById(s.id),g=S.goal,pass=(G.del.pass||0)-s.p0;
+  if(g.k==='del')return{v:s.del,t:g.q,txt:`${fmtN(Math.floor(s.del))} / ${fmtN(g.q)} ${g.g.map(x=>CARGO[x].i).join('')}`};
+  if(g.k==='pass')return{v:pass,t:g.q,txt:`${fmtN(pass)} / ${fmtN(g.q)} 🧳`};
+  if(g.k==='money'){const v=G.money-G.loan;return{v,t:g.q,txt:`${fmtS(v)} / ${fmtS(g.q)}`}}
+  if(g.k==='link'){const L=linkState();if(!L.con)return{v:0,t:g.q,txt:`🔗 ${L.ok} / ${L.n} villes reliées`};return{v:pass-(s.lp0??pass),t:g.q,txt:`✅ reliées · ${fmtN(pass-(s.lp0??pass))} / ${fmtN(g.q)} 🧳`,con:1}}
+  const sc=G.money-G.loan-s.m0;return{v:sc,t:0,txt:`score ${fmtS(sc)}`}}
+const scenLeft=()=>Math.max(0,(G.scen.end-G.month)*MONTH_SEC-G.mt);
+const mmss=sec=>`${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,'0')}`;
+// vérifié deux fois par seconde par la boucle
+function scenCheck(){const s=G.scen;if(!s||s.free||s.done!=null)return;const S=scenById(s.id),P=scenProg();
+  if(S.goal.k==='link'&&P.con&&s.lp0==null)s.lp0=G.del.pass||0; // les voyageurs comptent une fois le réseau relié
+  if(P.t&&P.v>=P.t)return scenEnd(true);
+  if(G.month>=s.end)return scenEnd(S.goal.k==='score')}
+function scenEnd(win,quit){const s=G.scen,S=scenById(s.id),used=G.month+G.mt/MONTH_SEC-(s.end-S.min*MPM),lim=S.min*MPM,P=scenProg();
+  s.done=G.month;s.win=win;speed=0;syncSpd();
+  const r=REC[s.id]||(REC[s.id]={n:0,w:0});r.n++;
+  s.quit=!!quit;if(quit){}
+  else if(S.goal.k==='score'){s.score=P.v;s.best=r.best==null||P.v>r.best;if(s.best)r.best=P.v;r.w++}
+  else if(win){r.w++;s.stars=used<=lim*.5?3:used<=lim*.75?2:1;s.used=used;s.best=r.best==null||used<r.best;if(s.best)r.best=used;r.stars=Math.max(r.stars||0,s.stars)}
+  saveRec();saveLocal();snd(win?'goal':'lose',1);showHome('end')}
+
+// barre du haut pendant un scénario
+function scenChip(el){const s=G.scen,S=scenById(s.id),P=scenProg(),pc=P.t?Math.round(Math.max(0,Math.min(1,P.v/P.t))*100):Math.round((1-scenLeft()/(S.min*MPM*MONTH_SEC))*100),left=scenLeft();
+  el.innerHTML=`${S.i} <span class="${left<60?'hot':''}">⏱️ ${mmss(left)}</span> <i><b style="width:${pc}%"></b></i> <small>${P.txt}</small>`}
+
+function scenView(){const s=G.scen,S=scenById(s.id),P=scenProg(),r=REC[s.id];
+  return`<div class="sh-h"><h3>${S.i} ${esc(S.t)}</h3><button class="x" data-a="close">✕</button></div>
+  <p>${esc(S.d)}</p>
+  <div class="row"><span>Temps restant<br><span class="sub">à vitesse ×1 ; la pause ne compte pas</span></span><span class="r"><b>${mmss(scenLeft())}</b> / ${S.min}:00</span></div>
+  <div class="row"><span>Avancement</span><span class="r">${P.txt}</span></div>
+  ${S.goal.k==='link'?`<p class="sub">Une ville compte comme reliée quand une gare ferroviaire qui la dessert est sur une ligne de train en service, et que toutes ces gares sont sur le même réseau ferré. Les voyageurs se comptent ensuite.</p>`:''}
+  ${S.goal.k!=='score'?`<p class="sub">⭐ Trois étoiles en moins de la moitié du temps, deux en moins des trois quarts.</p>`:''}
+  ${r?`<div class="row"><span>🏆 Record</span><span class="r">${S.goal.k==='score'?fmtS(r.best??0):r.best!=null?mmss(r.best*MONTH_SEC)+' '+starsTxt(r.stars||0):'—'}</span></div>`:''}
+  <div class="btns"><button class="btn" data-a="close">▶️ Jouer</button><button class="btn s" data-a="scquit">Abandonner</button></div>`}
+
+// ====================== MODE LONG : EMPLACEMENTS DE SAUVEGARDE ======================
+// Chaque partie a son emplacement (G.slot) ; la partie active est aussi gardée sous KEY (compatibilité).
+const SLOTK='voiesconvois.slots',SLOTP='voiesconvois.s.';
+function slotIdx(){try{return JSON.parse(localStorage.getItem(SLOTK)||'[]')}catch(e){return[]}}
+function slotMeta(){const S=G.scen&&scenById(G.scen.id);return{id:G.slot,name:S?S.t:mapTitle(),i:S?S.i:(G.map?'🇫🇷':'🎲'),short:!!S,
+  date:`${MONTHS[G.month%12]} ${year()}`,money:G.money,diff:G.diff,lines:G.lines.length,at:Date.now(),end:G.scen&&G.scen.done!=null&&!G.scen.free}}
+function saveSlot(json){if(!G.slot)G.slot=Date.now().toString(36)+((Math.random()*1e4)|0).toString(36);
+  try{localStorage.setItem(SLOTP+G.slot,json);const ix=slotIdx().filter(x=>x.id!==G.slot);ix.unshift(slotMeta());
+    // au-delà de 12 parties, on oublie les plus anciennes
+    for(const x of ix.splice(12))localStorage.removeItem(SLOTP+x.id);localStorage.setItem(SLOTK,JSON.stringify(ix));return true}catch(e){return false}}
+function loadSlot(id){const s=localStorage.getItem(SLOTP+id);if(!s){toast('Partie introuvable');return false}
+  try{deserialize(s);G.slot=id;saveLocal();hadLocal=true;return true}catch(e){toast('Sauvegarde illisible');return false}}
+function delSlot(id){try{localStorage.removeItem(SLOTP+id);localStorage.setItem(SLOTK,JSON.stringify(slotIdx().filter(x=>x.id!==id)))}catch(e){}}
 // ====================== SAUVEGARDE ======================
 function serialize(){return JSON.stringify({...G,savedAt:Date.now()})}
 function migrate(o){
@@ -2104,7 +2266,7 @@ function deserialize(s){
   afterLoad();
   const b=bbox();cam.x=(b.x0+b.x1)/2;cam.y=(b.y0+b.y1)/2;clampCam();
 }
-function saveLocal(){try{localStorage.setItem(KEY,serialize());return true}catch(e){return false}}
+function saveLocal(){let s;try{s=serialize();localStorage.setItem(KEY,s)}catch(e){return false}return saveSlot(s)}
 const cloud={ok:false,ref:null,pending:null,busy:false};
 async function saveCloud(){if(!cloud.ok||cloud.busy)return;cloud.busy=true;try{await cloud.ref.set({json:serialize(),at:Date.now()})}catch(e){}cloud.busy=false}
 async function initCloud(){
@@ -2131,7 +2293,7 @@ function frame(now){
   if(speed>0&&!G.over){const sdt=dt*speed;computeTraffic();G.mt+=sdt;while(G.mt>=MONTH_SEC){G.mt-=MONTH_SEC;monthly()}
     for(const v of G.vehs)updVeh(v,sdt)}
   for(const f of floaters)f.t-=dt;floaters=floaters.filter(f=>f.t>0);
-  uiT+=dt;if(uiT>.5){uiT=0;checkGoals();updGoalChip();const m=$('#money');m.textContent=fmtS(G.money);m.classList.toggle('neg',G.money<0);
+  uiT+=dt;if(uiT>.5){uiT=0;checkGoals();scenCheck();updGoalChip();const m=$('#money');m.textContent=fmtS(G.money);m.classList.toggle('neg',G.money<0);
     $('#date').innerHTML=MONTHS[G.month%12]+' '+year()+(techAdv()?'<small>⚙️ '+ery()+'</small>':'');
     if(view&&['station','town','ind','line','fin','goals','links'].includes(view.k)&&performance.now()-sheetTouch>1500)renderView(true)}
   const t0=performance.now();draw();
@@ -2145,7 +2307,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},loadAt,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
