@@ -180,7 +180,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.9.1'; // remplacé par build.py
+const VER_TXT='0.9.2'; // remplacé par build.py
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
   pass:{n:'Passagers',i:'👤',r:3.5,c:'#e8e8e8'},
@@ -401,19 +401,45 @@ function genName(R){for(let k=0;k<30;k++){let n=NA[(R()*NA.length)|0]+NB[(R()*NB
 const STARTIND=[['forest','saw','field'],['bakery','garden','field','coal'],['forest','iron','garden'],['steel','toolw','ranch','abattoir']];
 const pDist=p=>Math.max(Math.abs((p%PN)-7.5),Math.abs(((p/PN)|0)-7.5))-.5;
 // les époques tardives se trouvent surtout loin du départ : il faut s'étendre pour progresser
-function pickTypes(R,d){const rm=!!RM(),W8=[['forest',rm?4.5:3],['saw',1.2],['field',3],['bakery',1.2],['garden',2],['coal',d>=1?2:.4],['iron',d>=1?2:.4],['steel',1],['toolw',.8],['ranch',rm?2.6:1.6],['abattoir',.9],
+// ---- géographie des industries (0.9.2) : chaque type a ses terrains de prédilection ----
+function parcelGeo(p){const x0=(p%PN)*P,y0=((p/PN)|0)*P;let a=0,n=0,hi=0,fo=0,wa=0;
+  for(let y=y0;y<y0+P;y+=2)for(let x=x0;x<x0+P;x+=2){const i=idx(x,y),t=ter[i];n++;if(t===3){wa++;continue}a+=ALT?ALT[i]:200;if(t===2)hi++;if(t===1)fo++}
+  const land=Math.max(1,n-wa);return{alt:a/land,hi:hi/land,fo:fo/land,wa:wa/n}}
+// aptitude d'une case pour un type d'industrie (≈ 0 à 3)
+function indAff(k,x,y){const m=tileM(),A=(i,j)=>ALT?ALT[idx(clamp(i,0,W-1),clamp(j,0,H-1))]:200,a=A(x,y);
+  const cnt=(t,r)=>{let c=0,n=0;for(let j=y-r;j<=y+r;j++)for(let i=x-r;i<=x+r;i++){if(i<0||j<0||i>=W||j>=H)continue;n++;if(ter[idx(i,j)]===t)c++}return c/Math.max(1,n)};
+  const sl=(Math.abs(A(x+2,y)-A(x-2,y))+Math.abs(A(x,y+2)-A(x,y-2)))/(4*m)*100;
+  const tw=G.towns.reduce((b,o)=>Math.min(b,Math.hypot(o.x-x,o.y-y)),99),wat=cnt(3,5),fo=cnt(1,3),hi=cnt(2,6);
+  const band=(v,lo,up,soft)=>v<lo?Math.max(0,1-(lo-v)/soft):v>up?Math.max(0,1-(v-up)/soft):1;
+  switch(k){
+    case'forest':return 2*fo+band(a,250,1100,400)*.6+hi*.5;
+    case'field':return band(a,0,350,250)+(sl<2?1:sl<4?.5:0)-fo;
+    case'garden':return band(a,0,400,250)+Math.min(1,wat*6)+(tw>8&&tw<25?.8:0)-fo*.5;
+    case'ranch':return band(a,250,900,300)*1.2+(sl<6?.4:0)-fo*.5;
+    case'sheep':return band(a,500,1800,400)*1.2+hi*1.5;
+    case'coal':case'iron':return hi*2.5+band(a,200,1200,400)*.5;
+    case'oil':return band(a,0,200,200)+(sl<2?.5:0);
+    default:return(sl<3?1:sl<6?.5:0)+(tw<30?1-Math.abs(tw-15)/30:0)+band(a,0,500,400)*.5+(k==='steel'?Math.min(1,wat*5)*.5:0)}}
+function pickTypes(R,d,p){const rm=!!RM(),W8=[['forest',rm?4.5:3],['saw',1.2],['field',3],['bakery',1.2],['garden',2],['coal',d>=1?2:.4],['iron',d>=1?2:.4],['steel',1],['toolw',.8],['ranch',rm?2.6:1.6],['abattoir',.9],
     ['sheep',d>=1?1.6:.2],['mill',d>=1?.8:.1],['oil',d>=2?1.8:0],['refin',d>=2?.8:0],['chem',d>=2?.6:0],['appl',d>=3?.7:0]];
+  // le relief de la zone oriente le tirage : élevage et moutons en montagne, blé en plaine, mines près des massifs
+  if(p!=null){const g=parcelGeo(p),mul={field:g.alt<400?1.2:.45,garden:g.alt<450?1:.5,sheep:g.alt>600?2.2:g.alt>400?1.2:.7,ranch:g.alt>250&&g.alt<950?1.6:.8,
+      coal:1+4*g.hi,iron:1+4*g.hi,forest:1+2.5*g.fo,oil:g.alt<200?1.4:.6};for(const e of W8)if(mul[e[0]])e[1]*=mul[e[0]]}
   const tot=W8.reduce((a,b)=>a+b[1],0),n=2+((R()*3.3)|0),out=[];
   for(let i=0;i<n;i++){let r=R()*tot;for(const [k,w] of W8){r-=w;if(r<=0){out.push(k);break}}}return out}
 // « de » + nom de lieu : du Palais-sur-Vienne, des Cars, d'Isle, de La Souterraine
 const deNom=n=>/^Le /.test(n)?'du '+n.slice(3):/^Les /.test(n)?'des '+n.slice(4):/^[AEIOUYÉÈÊÂÎÔ]/i.test(n)?"d'"+n:'de '+n;
 function newInd(R,k,x0,y0,yr){
   const M=RM(),land=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&ter[idx(x,y)]!==3&&(!M||M.fr[idx(x,y)]);
-  for(let tr=0;tr<300;tr++){const x=x0+1+((R()*(P-3))|0),y=y0+1+((R()*(P-3))|0);
+  // on retient le meilleur de 12 emplacements possibles selon le terrain (un peu de hasard pour la variété)
+  let best=null,bs=-1e9,nc=0;
+  for(let tr=0;tr<300&&nc<12;tr++){const x=x0+1+((R()*(P-3))|0),y=y0+1+((R()*(P-3))|0);
     if(!land(x,y)||!land(x+1,y)||!land(x,y+1)||!land(x+1,y+1))continue;
     if(G.towns.some(o=>Math.hypot(o.x-x-.5,o.y-y-.5)<7))continue;
     if(G.inds.some(o=>!o.closed&&Math.abs(o.x-x)<6&&Math.abs(o.y-y)<6))continue;
     if(G.stations.some(s=>Math.abs(s.x-x-.5)<3&&Math.abs(s.y-y-.5)<3))continue;
+    nc++;const sc=indAff(k,x,y)+R()*.6;if(sc>bs){bs=sc;best=[x,y]}}
+  if(best){const [x,y]=best;
     let near=null,bd=1e9;for(const o of G.towns){const dd=Math.hypot(o.x-x,o.y-y);if(dd<bd){bd=dd;near=o}}
     const base=`${IND[k].n} ${near?deNom(near.name):'de la plaine'}`;let name=base,i=2;while(G.inds.some(o=>o.name===name))name=`${base} ${i++}`;
     const d={id:G.inds.length,type:k,x,y,yr,on:false,rate:IND[k].base||0,stock:{},prod:0,name};
@@ -424,21 +450,22 @@ function genParcel(p){
   if(p<0||p>=PN*PN||G.gen[p])return;G.gen[p]=1;ensureAround(p);
   const R=rng((Math.imul(G.seed|0,7919)^Math.imul(p+1,2654435761))>>>0),x0=(p%PN)*P,y0=((p/PN)|0)*P,si=START.indexOf(p),d=pDist(p);
   const land=(x,y,r)=>{for(let j=y-r;j<=y+r;j++)for(let i=x-r;i<=x+r;i++){if(i<0||j<0||i>=W||j>=H||ter[idx(i,j)]===3)return false}return true};
-  const M=RM();
+  const M=RM(),nt=[];
   if(M){for(const [name,x,y,pop] of M.towns){if(pIdx(x,y)!==p||G.towns.some(o=>o.name===name))continue;
       const pref=CONSUMER.slice();for(let i=pref.length-1;i>0;i--){const j=(R()*(i+1))|0;[pref[i],pref[j]]=[pref[j],pref[i]]}
-      const tw={id:G.towns.length,name,x,y,pop,pref,recv:{},sat:{},g:0,pass:0};G.towns.push(tw);updNeeds(tw);
+      const tw={id:G.towns.length,name,x,y,pop,pref,recv:{},sat:{},g:0,pass:0};G.towns.push(tw);nt.push(tw);
       for(let j=y-3;j<=y+3;j++)for(let i=x-3;i<=x+3;i++)if(i>=0&&j>=0&&i<W&&j<H&&ter[idx(i,j)]===1)ter[idx(i,j)]=0}}
   const nT=M?0:si>=0?1:(R()<.2?0:R()<.7?1:2);
   for(let k=0;k<nT;k++)for(let tr=0;tr<300;tr++){const x=x0+4+((R()*(P-8))|0),y=y0+4+((R()*(P-8))|0);
     if(!land(x,y,2)||G.towns.some(o=>Math.hypot(o.x-x,o.y-y)<14))continue;
     const pref=CONSUMER.slice();for(let i=pref.length-1;i>0;i--){const j=(R()*(i+1))|0;[pref[i],pref[j]]=[pref[j],pref[i]]}
     const pop=si===(G.seed%4)?1500:Math.round((300+R()*900)*(1+Math.min(d,6)*.08));
-    const tw={id:G.towns.length,name:genName(R),x,y,pop,pref,recv:{},sat:{},g:0,pass:0};G.towns.push(tw);updNeeds(tw);
+    const tw={id:G.towns.length,name:genName(R),x,y,pop,pref,recv:{},sat:{},g:0,pass:0};G.towns.push(tw);nt.push(tw);
     for(let j=y-3;j<=y+3;j++)for(let i=x-3;i<=x+3;i++)if(i>=0&&j>=0&&i<W&&j<H&&ter[idx(i,j)]===1)ter[idx(i,j)]=0;break}
   // en zone de départ, une industrie qui ne trouve pas de place (mer, étranger) essaie les autres zones de départ
-  for(const k of(si>=0?STARTIND[si]:pickTypes(R,d)))if(!newInd(R,k,x0,y0,IND[k].yr+(si>=0?0:Math.floor(R()*25)))&&si>=0)
+  for(const k of(si>=0?STARTIND[si]:pickTypes(R,d,p)))if(!newInd(R,k,x0,y0,IND[k].yr+(si>=0?0:Math.floor(R()*25)))&&si>=0)
     for(const q of START)if(q!==p&&newInd(R,k,(q%PN)*P,((q/PN)|0)*P,IND[k].yr))break;
+  nt.forEach(updNeeds); // besoins choisis après les industries de la zone : les premiers sont locaux
   for(const q of[p,p-1,p+1,p-PN,p+PN])PC.delete(q);
 }
 // crée le contenu des zones explorées et de leurs voisines
@@ -651,9 +678,15 @@ function rebuildTiles(){
 }
 const tier=pop=>pop<1000?2:pop<2500?3:pop<5000?4:pop<10000?5:6;
 const TIER_POP=[0,0,0,1000,2500,5000,10000];
-// besoins stables : un besoin acquis n'est jamais retiré ; on ajoute selon les goûts de la ville
-function updNeeds(tw){tw.needs=tw.needs||[];const y=ery(),add=[];const avail=tw.pref.filter(g=>GOOD_Y[g]<=y&&!tw.needs.includes(g));
-  while(tw.needs.length<tier(tw.pop)&&avail.length){const g=avail.shift();tw.needs.push(g);add.push(g)}return add}
+// besoins stables : un besoin acquis n'est jamais retiré. Les premiers besoins portent sur des produits fabriqués près de la ville ;
+// le rayon s'élargit à chaque nouveau besoin (35 cases, puis 70, 105…) : une ville qui grandit réclame des produits lointains → il faut explorer.
+const prodDist=(tw,g)=>{let b=1e9;for(const d of G.inds)if(!d.closed&&IND[d.type].out===g){const h=Math.hypot(d.x-tw.x,d.y-tw.y);if(h<b)b=h}return b};
+function updNeeds(tw){tw.needs=tw.needs||[];const y=ery(),add=[];
+  while(tw.needs.length<tier(tw.pop)){const avail=tw.pref.filter(g=>GOOD_Y[g]<=y&&!tw.needs.includes(g));if(!avail.length)break;
+    const R=35+35*tw.needs.length;let g=avail.find(x=>prodDist(tw,x)<=R);
+    if(!g)g=avail.slice().sort((a,b)=>prodDist(tw,a)-prodDist(tw,b))[0];
+    tw.needs.push(g);add.push(g)}
+  return add}
 const townNeeds=tw=>tw.needs||[];
 const stById=id=>G.stations.find(s=>s.id===id);
 const lineById=id=>G.lines.find(l=>l.id===id);
@@ -986,7 +1019,7 @@ function monthly(){
     const ng=CONSUMER.filter(g=>GOOD_Y[g]===t);if(ng.length&&!e)toast('Les villes réclament : '+ng.map(ci).join(', '));
     for(const m of ['road','rail'])LV(m).forEach((L,i)=>{if(L&&i>1&&L.y===t)toast(`${m==='rail'?'🛤️':'🛣️'} Nouveau : ${L.n} (${L.v} km/h). Touchez un tronçon pour l’améliorer.`,true)});
     WID.forEach((X,i)=>{if(X&&i>1&&X.y===t)toast(`↔️ Nouveau : ${X.n}. Touchez un tronçon routier pour l’élargir.`,true)})}
-  if(y!==yBefore){yearlyEvent(y);ctRefresh()}
+  if(y!==yBefore){yearlyEvent(y);ctRefresh();prospect()}
   if(G.month===6)ctRefresh();
   activateIndustries(false);
   const served=servedSet();
@@ -1045,17 +1078,17 @@ const maxPop=()=>Math.max(0,...G.towns.filter(townVis).map(t=>t.pop));
 const activeLines=()=>G.lines.filter(l=>LR[l.id]?.ok&&G.vehs.some(v=>v.line===l.id)).length;
 const GOALS=[
   {n:'Premiers voyageurs',d:'Transporter 300 passagers',t:300,v:()=>dl('pass'),r:30000},
-  {n:'Bâtisseurs',d:'Livrer 200 planches',t:200,v:()=>dl('planks'),r:40000},
-  {n:'Pain quotidien',d:'Livrer 300 pains',t:300,v:()=>dl('bread'),r:50000},
+  {n:'Bâtisseurs',d:'Livrer 200 planches',g:'planks',t:200,v:()=>dl('planks'),r:40000},
+  {n:'Pain quotidien',d:'Livrer 300 pains',g:'bread',t:300,v:()=>dl('bread'),r:50000},
   {n:'Réseau naissant',d:'Exploiter 4 lignes avec véhicules',t:4,v:activeLines,r:60000},
   {n:'Bourg prospère',d:'Une ville atteint 2 500 habitants',t:2500,v:maxPop,r:80000},
-  {n:'Âge de l’acier',d:'Livrer 400 acier (dès 1875)',t:400,v:()=>dl('steel'),r:100000},
-  {n:'Outillage',d:'Livrer 400 outils',t:400,v:()=>dl('tools'),r:120000},
+  {n:'Âge de l’acier',d:'Livrer 400 acier (dès 1875)',g:'steel',t:400,v:()=>dl('steel'),r:100000},
+  {n:'Outillage',d:'Livrer 400 outils',g:'tools',t:400,v:()=>dl('tools'),r:120000},
   {n:'Grand voyageur',d:'Transporter 10 000 passagers',t:10000,v:()=>dl('pass'),r:150000},
-  {n:'Textile',d:'Livrer 500 vêtements (dès 1900)',t:500,v:()=>dl('clothes'),r:200000},
+  {n:'Textile',d:'Livrer 500 vêtements (dès 1900)',g:'clothes',t:500,v:()=>dl('clothes'),r:200000},
   {n:'Métropole',d:'Une ville atteint 6 000 habitants',t:6000,v:maxPop,r:250000},
-  {n:'Or noir',d:'Livrer 800 carburant (dès 1930)',t:800,v:()=>dl('fuel'),r:300000},
-  {n:'Société de consommation',d:'Livrer 800 électroménager (dès 1955)',t:800,v:()=>dl('appl'),r:500000}
+  {n:'Or noir',d:'Livrer 800 carburant (dès 1930)',g:'fuel',t:800,v:()=>dl('fuel'),r:300000},
+  {n:'Société de consommation',d:'Livrer 800 électroménager (dès 1955)',g:'appl',t:800,v:()=>dl('appl'),r:500000}
 ];
 // ---------- étapes : 12 fixes puis une suite sans fin, de plus en plus exigeante ----------
 function makeGoal(n){const k=n-GOALS.length,lvl=1+k*.35,y=ery(),R=rng((G.seed|0)+n*977);
@@ -1067,9 +1100,29 @@ function makeGoal(n){const k=n-GOALS.length,lvl=1+k*.35,y=ery(),R=rng((G.seed|0)
   else{const t=Math.max(500000,Math.round(G.fin.lInc*1.4/50000)*50000);g={k:'money',n:'Prospérité',d:`Encaisser ${fmtS(t)} de recettes en une année`,t,base:0}}
   g.n+=' '+(k+1);g.r=Math.round(150000*lvl/10000)*10000;return g}
 function gval(g){if(g.k==='del')return dl(g.p)-g.base;if(g.k==='pop')return maxPop();if(g.k==='lines')return activeLines();if(g.k==='money')return G.fin.lInc;return 0}
+// ---- garde-fou anti-blocage (0.9.2) : l'étape en cours ne doit jamais être impossible faute d'industrie ----
+// On vérifie la chaîne complète de la marchandise demandée dans les zones explorées et explorables (voisines).
+// S'il manque un maillon, un gisement / une usine « est découvert » : dans une zone voisine si le joueur a une concession
+// pour l'explorer, sinon dans une zone déjà ouverte.
+function goalGood(){if(G.goal<GOALS.length)return GOALS[G.goal].g||null;const g=G.cg;return g&&g.k==='del'&&g.p!=='pass'?g.p:null}
+function prospect(){for(let i=0;i<3;i++)if(!prospect1())break}
+function prospect1(){const g=goalGood();if(!g||GOOD_Y[g]>ery()&&!Object.values(IND).some(D=>D.out===g&&D.yr<=ery()))return false;
+  const reach=p=>!!G.gen[p]&&(G.par[p]||parcelAdj(p));
+  const have=k=>G.inds.some(d=>d.type===k&&!d.closed&&d.yr<=ery()+1&&reach(pIdx(d.x,d.y)));
+  const missing=(good,depth)=>{if(depth>4)return null;const ks=Object.keys(IND).filter(k=>IND[k].out===good&&IND[k].yr<=ery());if(!ks.length)return null;
+    const ok=ks.filter(have);if(!ok.length)return ks[0];
+    for(const k of ok){const ins=IND[k].in||[];let bad=null;for(const t of ins){const m=missing(t,depth+1);if(m){bad=m;break}}if(!bad)return null}
+    const ins=IND[ok[0]].in||[];for(const t of ins){const m=missing(t,depth+1);if(m)return m}return null};
+  const k=missing(g,0);if(!k)return false;
+  const R=rng((G.seed|0)+G.month*131+k.length*7);
+  const zones=Object.keys(G.gen).map(Number).filter(p=>G.tokens>0?(!G.par[p]&&parcelAdj(p)):G.par[p]);
+  for(let i=zones.length-1;i>0;i--){const j=(R()*(i+1))|0;[zones[i],zones[j]]=[zones[j],zones[i]]}
+  for(const p of zones){const d=newInd(R,k,(p%PN)*P,((p/PN)|0)*P,ery());if(!d)continue;
+    rebuildIndGrid();activateIndustries(true);TS={};PC.delete(p);refreshAcc();
+    toast(`⛏️ Prospection : ${IND[k].i} ${d.name} ${G.par[p]?'s’installe':'découverte dans une zone à explorer'} — il manquait ce maillon pour l’étape « ${curGoal().n} ».`,true);return true}return false}
 function curGoal(){if(G.goal<GOALS.length)return GOALS[G.goal];if(!G.cg)G.cg=makeGoal(G.goal);const g=G.cg;return{n:g.n,d:g.d,t:g.t,r:g.r,v:()=>gval(g)}}
 function checkGoals(){for(let i=0;i<5;i++){const g=curGoal();if(g.v()<g.t)break;
-  G.goal++;G.cg=null;G.tokens++;earn(g.r);snd('goal',1);toast(`🎯 Étape réussie : ${g.n} ! +1 concession et ${fmt(g.r)}`,true);
+  G.goal++;G.cg=null;G.tokens++;earn(g.r);snd('goal',1);setTimeout(prospect,0);toast(`🎯 Étape réussie : ${g.n} ! +1 concession et ${fmt(g.r)}`,true);
   if(!G.techOff&&G.goal*TECH_STEP<=TECH_MAX)toast(`⚙️ Progrès technique : inventions de ${ery()} (+${techAdv()} ans d’avance sur le calendrier)`)}
   ctCheck()}
 // ---------- contrats : livrer une quantité à une ville ou une usine avant une date ----------
@@ -2394,7 +2447,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
