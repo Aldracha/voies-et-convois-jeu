@@ -144,6 +144,8 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 @media(min-width:760px){#layers{left:auto;width:380px}}
 #goal{max-width:calc(100% - 64px)}
 #layers .chip{font-size:13px;height:30px}#layers .chip.on{border-color:var(--acc);color:#f2d39a}
+
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 45%}
 </style>
 </head>
 <body>
@@ -180,7 +182,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.9.2'; // remplacé par build.py
+const VER_TXT='0.9.3'; // remplacé par build.py
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
   pass:{n:'Passagers',i:'👤',r:3.5,c:'#e8e8e8'},
@@ -244,6 +246,18 @@ const VEH=[
   {id:'fdie',n:'Locomotive diesel fret',m:'rail',k:'cargo',y:1955,s:90,p:100000,run:14000,wc:35,mw:10,wp:12000,wr:1800,col:'#c8a020'},
   {id:'elec',n:'Locomotive électrique',m:'rail',k:'pass',y:1970,s:160,p:160000,run:18000,wc:50,mw:10,wp:18000,wr:2500,col:'#2a6ab0',elec:1},
   {id:'felec',n:'Locomotive électrique fret',m:'rail',k:'cargo',y:1975,s:120,p:150000,run:17000,wc:45,mw:12,wp:16000,wr:2300,col:'#2a8a5a',elec:1},
+  {id:'gab',n:'Gabare',m:'sea',k:'cargo',y:1850,cap:40,s:8,p:9000,run:1500},
+  {id:'vapf',n:'Vapeur à passagers',m:'sea',k:'pass',y:1850,cap:50,s:12,p:22000,run:3500},
+  {id:'cabo',n:'Caboteur à vapeur',m:'sea',k:'cargo',y:1875,cap:90,s:14,p:38000,run:5500},
+  {id:'paq',n:'Paquebot côtier',m:'sea',k:'pass',y:1905,cap:180,s:22,p:120000,run:14000},
+  {id:'cargo',n:'Cargo diesel',m:'sea',k:'cargo',y:1935,cap:200,s:22,p:110000,run:12000},
+  {id:'hydro',n:'Hydroglisseur',m:'sea',k:'pass',y:1962,cap:120,s:45,p:200000,run:20000},
+  {id:'pcont',n:'Porte-conteneurs',m:'sea',k:'cargo',y:1968,cap:500,s:30,p:300000,run:30000},
+  {id:'bip',n:'Biplan postal',m:'air',k:'pass',y:1920,cap:6,s:150,p:60000,run:12000},
+  {id:'dc3',n:'Bimoteur de ligne',m:'air',k:'pass',y:1936,cap:28,s:280,p:180000,run:30000},
+  {id:'acargo',n:'Avion cargo',m:'air',k:'cargo',y:1950,cap:20,s:300,p:220000,run:40000},
+  {id:'cara',n:'Biréacteur moyen-courrier',m:'air',k:'pass',y:1959,cap:80,s:700,p:500000,run:80000},
+  {id:'jumbo',n:'Gros-porteur',m:'air',k:'pass',y:1970,cap:300,s:850,p:1500000,run:200000},
   {id:'tgv',n:'Rame à grande vitesse',m:'rail',k:'pass',y:1985,s:270,p:300000,run:30000,wc:60,mw:8,wp:30000,wr:4000,col:'#e8e8f0',elec:1}
 ];
 const VM=Object.fromEntries(VEH.map(v=>[v.id,v]));
@@ -264,7 +278,7 @@ const loadCls=(v,c)=>v.cargo.reduce((s,b)=>s+(clsOf(b.t)===c?b.q:0),0);
 const vClasses=v=>{const M=VM[v.model];return M.k==='pass'?['pass']:M.m==='rail'?[...new Set(v.wg||[])]:[v.body||'couvert']};
 // Vieillissement : au-delà de la durée de vie, entretien +10 %/an et pannes de plus en plus fréquentes
 const ageOf=v=>(G.month-v.born)/12;
-const lifeOf=v=>VM[v.model].m==='rail'?25:15;
+const lifeOf=v=>{const m=VM[v.model].m;return m==='rail'?25:m==='sea'?30:m==='air'?20:15};
 const oldF=v=>{const a=ageOf(v)-lifeOf(v);return a>0?1+.1*a:1};
 const runOf=v=>{const M=VM[v.model];return(M.run+nWag(v)*(M.wr||0))*oldF(v)};
 const valOf=v=>{const M=VM[v.model];return M.p+nWag(v)*(M.wp||0)};
@@ -306,9 +320,15 @@ const SK={
   road:{n:'Arrêt routier',i:'🚏',c:6000,r:2,m:300,ext:[5000,10000],extN:['Abri voyageurs','Gare routière'],wh:12000,dual:10000,
         d:'Pour diligences, bus, charrettes et camions. Bon marché, petite portée au départ.'},
   rail:{n:'Gare ferroviaire',i:'🚉',c:15000,r:3,m:800,ext:[12000,25000],extN:['Bâtiment voyageurs','Grande halle'],wh:18000,dual:10000,
-        d:'Pour les trains. Portée de départ plus large.'}};
+        d:'Pour les trains. Portée de départ plus large.'},
+  sea:{n:'Port',i:'⚓',c:20000,r:3,m:900,ext:[15000,30000],extN:['Quai de commerce','Port de commerce'],wh:15000,dual:10000,y:1850,
+        d:'Au bord de l’eau : côte, fleuve ou lac. Pour gabares, vapeurs et cargos. Les charrettes et camions y accèdent aussi.'},
+  air:{n:'Aérodrome',i:'🛫',c:60000,r:3,m:3000,ext:[40000,90000],extN:['Aérogare','Aéroport international'],wh:30000,dual:15000,y:1920,
+        d:'Pour les avions (dès 1920) : ils volent en ligne droite, très vite, mais coûtent cher. Accessible par la route.'}};
 const radOf=st=>SK[st.kind].r+(st.ext||0);
-const canMode=(st,m)=>!!st&&(st.kind===m||!!st.dual);
+// mode de transport accepté par une gare : le sien ; la route pour les ports et aérodromes ; l'autre mode terrestre avec la correspondance
+const canMode=(st,m)=>!!st&&(st.kind===m||(m==='road'&&(st.kind==='sea'||st.kind==='air'))||(!!st.dual&&(m==='road'||m==='rail')));
+const MODE_I={road:'🛣️',rail:'🛤️',sea:'⚓',air:'✈️'},MODE_N={road:'route',rail:'rail',sea:'voie d’eau',air:'air'};
 const railCap=L=>L.mode==='rail'?(RAILL[L.lvl||1].tr||Infinity):Infinity;
 const WH_MAX=2000;
 const LCOL=['#e6553a','#3a8fe6','#f2c230','#a070f0','#2fbf8f','#e63a9b','#9ad13a','#3ad1d1','#ff8a3d','#d0d0d0'];
@@ -470,7 +490,7 @@ function genParcel(p){
 }
 // crée le contenu des zones explorées et de leurs voisines
 function reveal(){for(let p=0;p<PN*PN;p++)if(G.gen[p])ensureTer(p);for(let p=0;p<PN*PN;p++)if(G.par[p]){ensureAround(p);genParcel(p);const px=p%PN;if(px>0)genParcel(p-1);if(px<PN-1)genParcel(p+1);genParcel(p-PN);genParcel(p+PN)}
-  if(townG)computeTownGrid();TS={}}
+  if(townG)computeTownGrid();TS={};if(typeof WPC!=='undefined')WPC.clear()}
 function newGame(seed,diff,map){
   seed=seed||((Math.random()*1e9)|0);diff=DIFFS[diff]?diff:'normal';
   const m0=DIFFS[diff].m,par=Array(PN*PN).fill(0);START.forEach(p=>par[p]=1);
@@ -806,6 +826,20 @@ function engCost(L){const pc=LV('road')[L.lvl||1].c,E=engOf(L.path,MAXG.road);le
   for(let k=1;k<L.path.length;k++){if(inT.has(k))c+=pc*7;else if(inV.has(k))c+=pc*5;else c+=pc*Math.min(2,Math.abs(E.A[k]-E.e[k])/15)*.5}
   return Math.max(100,Math.round(c/100)*100)}
 const upgCost=(L,lvl)=>Math.round((LV(L.mode)[lvl].c-LV(L.mode)[L.lvl||1].c)*L.len*ownFrac(L,o=>(o.lvl||1)>=lvl)/100)*100;
+
+// navigation : A* sur les cases d'eau (8 directions, sans couper un coin de terre), du port de départ au port d'arrivée
+const WPC=new Map();
+function waterPath(A,B){const key=A.id+'>'+B.id;if(WPC.has(key))return WPC.get(key);
+  const wet=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&ter[idx(x,y)]===3&&vis(x,y),starts=[],goal=new Set();
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){if(wet(A.x+i,A.y+j))starts.push(idx(A.x+i,A.y+j));if(wet(B.x+i,B.y+j))goal.add(idx(B.x+i,B.y+j))}
+  let res=null;
+  if(starts.length&&goal.size){const g=new Map(),from=new Map(),h=[];const hx=i=>Math.hypot((i%W)-B.x,((i/W)|0)-B.y);
+    for(const s of starts){g.set(s,0);hpush(h,[hx(s),s])}let n=0,end=-1;
+    while(h.length&&n++<200000){const [,u]=hpop(h);if(goal.has(u)){end=u;break}const ux=u%W,uy=(u/W)|0,gu=g.get(u);
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const x=ux+dx,y=uy+dy;if(!wet(x,y))continue;if(dx&&dy&&(!wet(ux+dx,uy)||!wet(ux,uy+dy)))continue;
+        const v=idx(x,y),nd=gu+(dx&&dy?1.414:1);if(nd<(g.get(v)??1e9)){g.set(v,nd);from.set(v,u);hpush(h,[nd+hx(v),v])}}}
+    if(end>=0){const p=[];let c=end;while(c!==undefined){p.push([c%W,(c/W)|0]);c=from.get(c)}p.reverse();res=[[A.x,A.y],...p,[B.x,B.y]]}}
+  WPC.set(key,res);return res}
 // ====================== RÉSEAU EN TRONÇONS ======================
 // Le réseau est un graphe : des nœuds (gares et carrefours) reliés par des tronçons (G.links).
 // Un tronçon ne se superpose jamais à un autre : construire sur un tronçon existant le réutilise,
@@ -903,7 +937,11 @@ function route(a,b,mode){
   if(dist[b]===undefined)return null;
   const seq=[];let c=b;while(c!==a){const p=prev[c];seq.push(p);c=p.u}return seq.reverse();
 }
+// voies d'eau : chemin sur l'eau (mer, fleuve, lac) entre les deux ports ; air : ligne droite
+function legFromPts(a,b,pts){const cum=[0];for(let k=1;k<pts.length;k++)cum.push(cum[k-1]+Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]));return{from:a,to:b,pts,cum,segL:[],links:[],len:cum[cum.length-1]}}
 function legBetween(a,b,mode){
+  if(mode==='air'){const A=stById(a),B=stById(b);if(!A||!B)return null;return legFromPts(a,b,[[A.x+.5,A.y+.5],[B.x+.5,B.y+.5]])}
+  if(mode==='sea'){const A=stById(a),B=stById(b),p=A&&B&&waterPath(A,B);if(!p)return null;return legFromPts(a,b,p.map(q=>[q[0]+.5,q[1]+.5]))}
   const r=route(a,b,mode);if(!r)return null;
   const pts=[],segL=[],links=new Set();
   for(const {L,dir} of r){links.add(L.id);const p=dir?L.path:L.path.slice().reverse();
@@ -1287,10 +1325,14 @@ function computeTraffic(){
 }
 // ====================== ACTIONS DE CONSTRUCTION ======================
 function stationAt(tx,ty,r=1){let best=null,bd=1e9;for(const s of G.stations){const d=Math.max(Math.abs(s.x-tx),Math.abs(s.y-ty));if(d<=r&&d<bd){bd=d;best=s}}return best}
-function canPlaceStation(x,y){
+const nearWater=(x,y)=>{for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const a=x+i,b=y+j;if(a>=0&&b>=0&&a<W&&b<H&&ter[idx(a,b)]===3)return true}return false};
+function canPlaceStation(x,y,kind){
   if(x<0||y<0||x>=W||y>=H)return'Hors carte';
   if(!vis(x,y))return'Territoire inexploré';
   if(ter[idx(x,y)]===3)return'Impossible sur l’eau';
+  if(kind&&SK[kind].y>ery())return`${SK[kind].n} : disponible en ${SK[kind].y}`;
+  if(kind==='sea'&&!nearWater(x,y))return'Un port doit toucher l’eau (côte, fleuve ou lac)';
+  if(kind==='air'){for(let j=-1;j<=1;j++)for(let i=-2;i<=2;i++){const a=x+i,b=y+j;if(a<0||b<0||a>=W||b>=H||ter[idx(a,b)]>=2)return'Un aérodrome demande un terrain plat et sec (5 × 3 cases)'}}
   if(indGrid[idx(x,y)])return'Emplacement occupé par une industrie';
   if(stationAt(x,y,1))return'Trop près d’une autre gare';
   return null;
@@ -1299,13 +1341,14 @@ function stationName(st){
   const k=st.kind;
   const near=()=>{let b=G.towns[0],bd=1e9;for(const t of G.towns){if(!townVis(t))continue;const d=Math.hypot(t.x-st.x,t.y-st.y);if(d<bd){bd=d;b=t}}return b.name};
   let base;
-  if(st.ct.length)base=k==='rail'?'Gare '+deNom(G.towns[st.ct[0]].name):'Arrêt '+G.towns[st.ct[0]].name;
+  if(k==='sea'||k==='air'){const w=k==='sea'?'Port ':'Aérodrome ';base=w+deNom(st.ct.length?G.towns[st.ct[0]].name:near())}
+  else if(st.ct.length)base=k==='rail'?'Gare '+deNom(G.towns[st.ct[0]].name):'Arrêt '+G.towns[st.ct[0]].name;
   else if(st.ci.length)base=(k==='rail'?'Gare ':'Arrêt ')+G.inds[st.ci[0]].name;
   else base=k==='rail'?'Halte '+deNom(near()):'Arrêt '+near();
   let n=base,i=2;while(G.stations.some(s=>s.name===n))n=base+' '+(i++);return n;
 }
 function doBuildStation(x,y,kind){
-  const err=canPlaceStation(x,y);if(err){toast(err);return}
+  const err=canPlaceStation(x,y,kind);if(err){toast(err);return}
   const K=SK[kind];if(!can(K.c))return;spend(K.c);lastKind=kind;
   const st={id:G.nid++,x,y,kind,ext:0,pool:{},lots:{}};catchOf(st);st.name=stationName(st);G.stations.push(st);connectStation(st);recomputeAll();refreshAcc();
   toast(`${K.i} « ${st.name} » : construction terminée`);snd('build');stPrev=null;focusOn(x+.5,y+.5);openView({k:'station',id:st.id});
@@ -1507,7 +1550,11 @@ function drawRail(L){const p=L.path,{l,dbl,bal,tie,rail,w}=railSt(L);
 function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
 function drawStation(s){const px=s.x*T,py=s.y*T,e=s.ext||0;
   ctx.fillStyle='#0006';ctx.fillRect(px+1.5,py+3,T,T-1);
-  if(s.kind==='road'){
+  if(s.kind==='sea'){ctx.fillStyle='#6b4a2a';ctx.fillRect(px,py+9,T,6);ctx.fillStyle='#8a6a42';for(let i=0;i<4;i++)ctx.fillRect(px+1+i*4,py+8,2,8);
+    ctx.fillStyle='#e9e2d0';ctx.fillRect(px+2,py+2,9,7);ctx.fillStyle='#2f5f8a';ctx.fillRect(px+2,py+2,9,2);ctx.font='9px system-ui';ctx.fillStyle='#fff';ctx.fillText('⚓',px+12,py+5)}
+  else if(s.kind==='air'){ctx.fillStyle='#55595e';ctx.fillRect(px-T*2+2,py+6,T*5-4,5);ctx.fillStyle='#fff';for(let i=-1;i<4;i++)ctx.fillRect(px-T+2+i*12,py+8,5,1);
+    ctx.fillStyle='#dfe4ea';ctx.fillRect(px+2,py-1,12,7);ctx.fillStyle='#4a8ac8';ctx.fillRect(px+3,py,10,2);ctx.fillStyle='#c84a3a';ctx.fillRect(px+13,py-6,1.2,6);ctx.fillRect(px+14,py-6,3,2)}
+  else if(s.kind==='road'){
     if(e===0){ctx.fillStyle='#555';ctx.fillRect(px+7.2,py+7,1.6,8);ctx.fillStyle='#2f6fb0';rr(px+3,py+1,T-6,8,2);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(px+5,py+3,6,3.5)}
     else{ctx.fillStyle=e>1?'#c9ced3':'#2f6fb0';rr(px+1,py+1,T-2,T-2,3);ctx.fill();
       ctx.fillStyle='#fff';ctx.fillRect(px+3,py+5,10,6);ctx.fillStyle='#2f6fb0';ctx.fillRect(px+4,py+6,8,2);ctx.fillStyle='#1b1b1b';ctx.fillRect(px+4,py+11,2,1.5);ctx.fillRect(px+10,py+11,2,1.5);
@@ -1544,7 +1591,17 @@ function drawVeh(v){const R=vehR(v);if(!R||!R.legs.length)return;const l=lineByI
       if(c==='pass'){piece(p,9,5.2,col,null,'#ffffffcc');return}
       let t=null,q=rem[c];if(q&&q.length){t=q[0][0];let need=M.wc;while(q.length&&need>0){const take=Math.min(need,q[0][1]);q[0][1]-=take;need-=take;if(q[0][1]<=0)q.shift()}}
       cargoPiece(p,9,5.2,c,t)});
-  }else{
+  }else if(M.m==='sea'){const p=samplePos(R,leg,head-.4),big=M.cap>=150;ctx.save();ctx.translate(p.x*T,p.y*T);ctx.rotate(p.a);
+    ctx.fillStyle='#ffffff55';ctx.beginPath();ctx.ellipse(-8,0,6,2.2,0,0,7);ctx.fill();
+    const L=big?16:12,Hh=big?6:5;ctx.fillStyle='#0006';ctx.beginPath();ctx.moveTo(-L/2+1,-Hh/2+1.5);ctx.lineTo(L/2-2,-Hh/2+1.5);ctx.lineTo(L/2+2,1.5);ctx.lineTo(L/2-2,Hh/2+1.5);ctx.lineTo(-L/2+1,Hh/2+1.5);ctx.fill();
+    ctx.fillStyle=M.k==='pass'?'#f4f1ea':'#3a3a3a';ctx.beginPath();ctx.moveTo(-L/2,-Hh/2);ctx.lineTo(L/2-3,-Hh/2);ctx.lineTo(L/2+1,0);ctx.lineTo(L/2-3,Hh/2);ctx.lineTo(-L/2,Hh/2);ctx.fill();
+    ctx.fillStyle=col;ctx.fillRect(-L/2,-Hh/2,L-4,1.3);ctx.fillRect(-L/2,Hh/2-1.3,L-4,1.3);
+    if(M.k==='cargo'&&v.cargo[0]){ctx.fillStyle=CARGO[v.cargo[0].t].c;ctx.fillRect(-L/2+2,-Hh/2+1.5,L-8,Hh-3)}
+    if(M.y<1930){ctx.fillStyle='#222';ctx.fillRect(-1,-1.2,2.4,2.4)}ctx.restore()}
+  else if(M.m==='air'){const p=samplePos(R,leg,head),lg=R.legs[leg],f=v.st==='run'&&lg.len>0?Math.min(1,Math.min(head,lg.len-head)/3):0,hgt=f*10;
+    ctx.save();ctx.translate(p.x*T,p.y*T);ctx.rotate(p.a);ctx.fillStyle='#0004';ctx.beginPath();ctx.ellipse(hgt*.3,hgt*.6,6,2,0,0,7);ctx.fill();ctx.translate(0,-hgt);
+    const s=M.cap>=80?1.4:1;ctx.scale(s,s);ctx.fillStyle='#f4f6f8';ctx.fillRect(-7,-1.4,14,2.8);ctx.fillRect(-1.5,-7,3.4,14);ctx.fillRect(-7,-3,2.2,6);ctx.fillStyle=col;ctx.fillRect(-7,-.6,14,1.2);ctx.restore()}
+  else{
     const p=samplePos(R,leg,head-.25);
     if(M.k==='pass')piece(p,9,4.6,col,'#1b1b1b','#ffffffcc');
     else cargoPiece(p,8.5,4.6,v.body||'couvert',v.cargo[0]?.t,col);
@@ -1782,7 +1839,7 @@ function renderView(keep){
     const name=e?K.extN[e-1]:K.n;
     const mod=(ic,t,sub,c,m)=>`<div class="row"><span>${ic} ${t}<br><span class="sub">${sub}</span></span><button class="btn sm" data-a="smod" data-id="${s.id}" data-m="${m}">${fmtS(c)}</button></div>`;
     h=`<div class="sh-h"><h3>${K.i} ${esc(s.name)}</h3><button class="x" data-a="close">✕</button></div>
-    <p class="sub">${name} · portée ${r} cases · ${s.kind==='rail'?'🛤️ rail':'🛣️ route'}${s.dual?(s.kind==='rail'?' + 🛣️ route':' + 🛤️ rail'):''}${s.wh?' · 📦 entrepôt':''}</p>
+    <p class="sub">${name} · portée ${r} cases · ${MODE_I[s.kind]} ${MODE_N[s.kind]}${s.kind==='sea'||s.kind==='air'?' + 🛣️ route':''}${s.dual?(s.kind==='rail'?' + 🛣️ route':' + 🛤️ rail'):''}${s.wh?' · 📦 entrepôt':''}</p>
     <div class="sec">Dessert</div>${[...s.ct.map(i=>'🏘️ '+G.towns[i].name),...s.ci.map(i=>IND[G.inds[i].type].i+' '+G.inds[i].name)].map(t=>`<span class="tag">${esc(t)}</span>`).join('')||'<span class="sub">Rien</span>'}
     <div class="sec">Livraisons acceptées</div>${cons.map(t=>`<span class="tag">${ci(t)}</span>`).join('')||'<span class="sub">Aucune</span>'}
     ${s.wh?`<div class="sec">📦 Transit par l’entrepôt (vers un destinataire)</div>${hub.map(t=>`<span class="tag">${ci(t)}</span>`).join('')||'<span class="sub">Rien pour l’instant : il faut une ligne qui part d’ici vers un destinataire (usine, ville) ou vers un autre entrepôt relié à un destinataire.</span>'}
@@ -1802,7 +1859,8 @@ function renderView(keep){
   else if(v.k==='place'){if(!SK[lastKind])lastKind='road';const tmp={x:v.x,y:v.y,kind:lastKind,pool:{}};catchOf(tmp);const K=SK[lastKind];
     const what=[...tmp.ct.map(i=>'🏘️ '+G.towns[i].name),...tmp.ci.map(i=>IND[G.inds[i].type].i+' '+G.inds[i].name)];
     h=`<div class="sh-h"><h3>Construire ici</h3><button class="x" data-a="cancel">✕</button></div>
-    <div class="seg">${['road','rail'].map(k=>`<button class="${k===lastKind?'on':''}" data-a="pkind" data-kind="${k}">${SK[k].i} ${SK[k].n}</button>`).join('')}</div>
+    <div class="seg wrap">${['road','rail','sea','air'].map(k=>`<button class="${k===lastKind?'on':''}" data-a="pkind" data-kind="${k}" ${(SK[k].y||0)>ery()?'disabled':''}>${SK[k].i} ${SK[k].n}${(SK[k].y||0)>ery()?' · '+SK[k].y:''}</button>`).join('')}</div>
+    ${canPlaceStation(v.x,v.y,lastKind)?`<p class="warn">⚠️ ${canPlaceStation(v.x,v.y,lastKind)}</p>`:''}
     <p class="sub">${K.d} Portée : ${K.r} cases, agrandissable jusqu’à ${K.r+2}. Entrepôt et correspondance s’ajoutent ensuite.</p>
     <div class="sec">Desservira</div>${what.length?what.map(t=>`<span class="tag">${esc(t)}</span>`).join(''):'<p class="warn">Rien dans la zone : ni ville ni industrie (utile seulement comme entrepôt).</p>'}
     <div class="btns"><button class="btn" data-a="bst" data-x="${v.x}" data-y="${v.y}">Construire · ${fmt(K.c)}</button><button class="btn s" data-a="cancel">Annuler</button></div>`;
@@ -1883,10 +1941,10 @@ function renderView(keep){
     const models=VEH.filter(m=>m.m===l.mode&&m.y<=y);
     const slow=S.minL&&vs.some(x=>VM[x.model].s>S.minLim),cost=vs.reduce((a,x)=>a+runOf(x),0)*DF().run;
     const ml=l.minLoad||0,marg=(l.ply||0)-cost;
-    h=`<div class="sh-h"><h3><span class="dot" style="background:${l.color}"></span>${esc(l.name)} ${l.mode==='rail'?'🛤️':'🛣️'}</h3><button class="x" data-a="close">✕</button></div>
+    h=`<div class="sh-h"><h3><span class="dot" style="background:${l.color}"></span>${esc(l.name)} ${MODE_I[l.mode]}</h3><button class="x" data-a="close">✕</button></div>
     <p>${l.stops.map(id=>esc(stById(id)?.name||'?')).join(' → ')} ↺ <button class="btn s sm" data-a="editl" data-id="${l.id}">Modifier</button></p>
-    ${R&&R.badSt?`<p class="warn">⚠️ ${esc(stById(R.badSt)?.name||'?')} n’accepte pas ${l.mode==='rail'?'le rail':'la route'}.</p>`:''}
-    ${R&&R.bad?`<p class="warn">⚠️ Pas de ${l.mode==='rail'?'voie ferrée':'route'} entre ${esc(stById(R.bad[0])?.name||'?')} et ${esc(stById(R.bad[1])?.name||'?')}.</p>`:''}
+    ${R&&R.badSt?`<p class="warn">⚠️ ${esc(stById(R.badSt)?.name||'?')} n’accepte pas ce mode de transport (${MODE_I[l.mode]} ${MODE_N[l.mode]}).</p>`:''}
+    ${R&&R.bad?`<p class="warn">⚠️ Pas de ${l.mode==='rail'?'voie ferrée':l.mode==='sea'?'voie d’eau navigable':'route'} entre ${esc(stById(R.bad[0])?.name||'?')} et ${esc(stById(R.bad[1])?.name||'?')}.</p>`:''}
     ${slow?`<p class="warn">🐢 Limité à ${S.minLim} km/h par un tronçon « ${LV(l.mode)[S.minL.lvl||1].n} ». <button class="btn s sm" data-a="olink" data-id="${S.minL.id}">Améliorer</button></p>`:''}
     ${S.jam?`<p class="warn">🚦 Circulation dense sur ${S.jam} tronçon(s) : les véhicules se gênent. ${l.mode==='rail'?'Retirez des trains ou passez à une voie plus rapide.':'Passez en 2×2 (dès 1960) ou retirez des véhicules.'}</p>`:''}
     ${vs.some(x=>BLOCK.has(x.id))?`<p class="warn">⛔ ${vs.filter(x=>BLOCK.has(x.id)).length} train(s) bloqué(s) en gare : la voie est pleine. ${S.full?`<button class="btn s sm" data-a="olink" data-id="${S.full.id}">Améliorer la voie</button>`:''}</p>`:''}
@@ -1927,10 +1985,10 @@ function renderView(keep){
     const d=draft||{stops:[],mode:'road'};const issues=[],badSt=d.stops.filter(id=>!canMode(stById(id),d.mode));
     if(d.stops.length>=2&&!badSt.length)for(let i=0;i<d.stops.length;i++){const a=d.stops[i],b=d.stops[(i+1)%d.stops.length];if(!route(a,b,d.mode))issues.push([a,b])}
     h=`<div class="sh-h"><h3>🚏 ${d.edit?'Modifier '+esc(lineById(d.edit)?.name||''):'Nouvelle ligne'}</h3><button class="x" data-a="cancell">✕</button></div>
-    ${d.edit?`<p class="sub">Touchez une gare pour l’ajouter à la fin, retouchez la dernière pour la retirer. ${d.mode==='rail'?'🛤️ Rail':'🛣️ Route'}.</p>`:`<div class="seg"><button class="${d.mode==='road'?'on':''}" data-a="dmode" data-m="road">🛣️ Route</button><button class="${d.mode==='rail'?'on':''}" data-a="dmode" data-m="rail">🛤️ Rail</button></div>`}
+    ${d.edit?`<p class="sub">Touchez une gare pour l’ajouter à la fin, retouchez la dernière pour la retirer. ${MODE_I[d.mode]} ${MODE_N[d.mode]}.</p>`:`<div class="seg wrap">${[['road','🛣️ Route'],['rail','🛤️ Rail'],['sea','⚓ Bateau'],['air','✈️ Avion']].map(([k,t])=>`<button class="${d.mode===k?'on':''}" data-a="dmode" data-m="${k}" ${k==='air'&&ery()<SK.air.y?'disabled':''}>${t}${k==='air'&&ery()<SK.air.y?' · '+SK.air.y:''}</button>`).join('')}</div>${d.mode==='sea'?'<p class="sub">Les bateaux relient des ports par la mer, les fleuves et les lacs : aucune voie à construire.</p>':d.mode==='air'?'<p class="sub">Les avions relient des aérodromes en ligne droite : aucune voie à construire.</p>':''}`}
     ${d.stops.length?`<ol>${d.stops.map(id=>{const s=stById(id);return`<li>${SK[s?.kind||'rail'].i} ${esc(s?.name||'?')}</li>`}).join('')}</ol>`:'<p class="sub">Touchez les gares dans l’ordre du trajet. Retouchez la dernière pour la retirer. Le véhicule revient au départ après le dernier arrêt.</p>'}
-    ${badSt.map(id=>`<p class="warn">⚠️ ${esc(stById(id).name)} n’accepte pas ${d.mode==='rail'?'les trains':'les véhicules routiers'}.</p>`).join('')}
-    ${issues.map(([a,b])=>`<p class="warn">⚠️ Pas de ${d.mode==='rail'?'voie ferrée':'route'} entre ${esc(stById(a).name)} et ${esc(stById(b).name)}.</p>`).join('')}
+    ${badSt.map(id=>`<p class="warn">⚠️ ${esc(stById(id).name)} n’accepte pas ${d.mode==='rail'?'les trains':d.mode==='sea'?'les bateaux':d.mode==='air'?'les avions':'les véhicules routiers'}.</p>`).join('')}
+    ${issues.map(([a,b])=>`<p class="warn">⚠️ Pas de ${d.mode==='rail'?'voie ferrée':d.mode==='sea'?'voie d’eau navigable':'route'} entre ${esc(stById(a).name)} et ${esc(stById(b).name)}.</p>`).join('')}
     <div class="btns"><button class="btn" data-a="mkline" ${d.stops.length<2||issues.length||badSt.length?'disabled':''}>${d.edit?'Enregistrer':'Créer la ligne'}</button>${d.edit?`<button class="btn s" data-a="dclr">Vider</button>`:''}<button class="btn s" data-a="cancell">Annuler</button></div>`;
   }
   else if(v.k==='lines'){const tab=v.tab||(alerts().length?'alerts':'lines');
@@ -1938,7 +1996,7 @@ function renderView(keep){
     let body='';
     if(tab==='alerts'){body=al.map(x=>`<div class="row" data-a="${x.a}" data-id="${x.id??''}"><span>${x.i} ${esc(x.t)}</span><span class="r">›</span></div>`).join('')||'<p class="sub">✅ Rien à signaler.</p>'}
     else if(tab==='lines'){const rows=G.lines.map(l=>{const vs=G.vehs.filter(x=>x.line===l.id),cost=vs.reduce((a,x)=>a+runOf(x),0)*DF().run;return{l,n:vs.length,m:(l.ply||0)-cost,ok:LR[l.id]?.ok,old:vs.filter(x=>ageOf(x)>lifeOf(x)).length,blk:vs.filter(x=>BLOCK.has(x.id)).length}}).sort((a,b)=>b.m-a.m);
-      body=rows.map(({l,n,m,ok,old,blk})=>`<div class="row" data-a="oline" data-id="${l.id}"><span><span class="dot" style="background:${l.color}"></span>${esc(l.name)} ${l.mode==='rail'?'🛤️':'🛣️'} · ${n} véh.${ok?'':' ⚠️'}${old?' · 🔧'+old:''}${blk?' · ⛔'+blk:''}<br><span class="sub">cette année ${fmt(l.py)}</span></span><span class="r" style="color:var(${m>=0?'--good':'--bad'})">${fmt(m)}<br><span class="sub">marge l’an passé</span></span></div>`).join('')||'<p class="sub">Pas encore de ligne.</p>';
+      body=rows.map(({l,n,m,ok,old,blk})=>`<div class="row" data-a="oline" data-id="${l.id}"><span><span class="dot" style="background:${l.color}"></span>${esc(l.name)} ${MODE_I[l.mode]} · ${n} véh.${ok?'':' ⚠️'}${old?' · 🔧'+old:''}${blk?' · ⛔'+blk:''}<br><span class="sub">cette année ${fmt(l.py)}</span></span><span class="r" style="color:var(${m>=0?'--good':'--bad'})">${fmt(m)}<br><span class="sub">marge l’an passé</span></span></div>`).join('')||'<p class="sub">Pas encore de ligne.</p>';
       body+=`<div class="btns"><button class="btn" data-a="newline">+ Nouvelle ligne</button></div>`}
     else if(tab==='inds'){const served=servedSet();
       body=G.inds.filter(d=>d.on).map(d=>{const D=IND[d.type],ok=G.stations.some(s=>served.has(s.id)&&s.ci.includes(d.id));return{d,D,ok}}).sort((a,b)=>(b.ok-a.ok)||(b.d.prod-a.d.prod))
@@ -2034,7 +2092,7 @@ function renderView(keep){
   else if(v.k==='help'){
     h=`<div class="sh-h"><h3>Comment jouer</h3><button class="x" data-a="close">✕</button></div>
     <p>Bâtissez un réseau de transport de 1850 à nos jours. Glissez pour déplacer la carte, pincez pour zoomer.</p>
-    <ol><li><b>🚉 Gare</b> : 🚏 arrêt routier ou 🚉 gare ferroviaire près d’une ville ou d’une industrie. Touchez-la ensuite pour l’agrandir (portée), y ajouter un 📦 entrepôt ou l’autre mode de transport.</li>
+    <ol><li><b>🚉 Gare</b> : 🚏 arrêt routier, 🚉 gare ferroviaire, ⚓ port (au bord de l’eau : les bateaux naviguent sur la mer, les fleuves et les lacs, sans voie à construire) ou 🛫 aérodrome (dès 1920, avions en ligne droite) ; près d’une ville ou d’une industrie. Touchez-la ensuite pour l’agrandir (portée), y ajouter un 📦 entrepôt ou l’autre mode de transport.</li>
     <li><b>🛣️ Route / 🛤️ Rail</b> : touchez le départ puis l’arrivée — une gare ou n’importe quel point d’une route ou voie existante (un carrefour s’y crée). Choisissez le type de voie et, s’il y en a deux, l’itinéraire.</li>
     <li><b>🚏 Ligne</b> : touchez les arrêts dans l’ordre, créez la ligne, puis achetez des véhicules. Un train = une locomotive + des wagons.</li></ol>
     <div class="sec">Ce qui change avec le temps</div>
@@ -2042,6 +2100,8 @@ function renderView(keep){
     <p>🏭 De <b>nouvelles industries</b> apparaissent à chaque époque.</p>
     <p>⚙️ <b>Progrès technique</b> : chaque étape réussie avance de 2 ans les inventions (routes, voies, véhicules), les nouvelles industries et les nouveaux besoins des villes — l’année affichée sous la date. Le calendrier, lui, avance normalement. Désactivable dans le menu.</p>
     <p>🛣️ Le réseau est fait de <b>tronçons</b> (d’une gare ou d’un carrefour au suivant) : touchez-en un pour l’<b>améliorer</b> ou l’<b>élargir</b> seul. Les véhicules prennent l’itinéraire le plus rapide et contournent les tronçons encombrés si vous construisez une déviation. Voie unique = 1 train, avec évitements = 2, voie double = sans limite mais avec ralentissements. De meilleures routes et voies arrivent avec le temps.</p>
+    <p>🗺️ Le bouton en haut à droite affiche des <b>calques</b> : trafic, lignes, portée des gares, besoins des villes.</p>
+    <p>⛰️ Le rail ne dépasse jamais 3,5 % de pente : tunnels et viaducs sont construits d’office. Une route suit le relief, ou passe par des ouvrages d’art si vous le choisissez.</p>
     <p>📦 Un <b>entrepôt</b> regroupe les marchandises de plusieurs lignes et les redistribue. Sans acheteur joignable, il les stocke en attendant (sans recette) : la fiche d’une ligne montre où va chaque marchandise. Le transport est payé à la livraison finale, selon la distance entre l’origine et la destination.</p>
     <p>🚃 Les <b>wagons et camions sont spécialisés</b> : vrac, plateau, fourgon, citerne, bétaillère. Choisissez-les selon la marchandise.</p>
     <p>🔧 Les véhicules <b>vieillissent</b> : au-delà de leur durée de vie, ils coûtent plus cher et tombent en panne. Remplacez-les ou activez le renouvellement automatique.</p>
