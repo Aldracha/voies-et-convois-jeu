@@ -1,0 +1,30 @@
+{
+  "name": "Voies et Convois",
+  "short_name": "Voies et Convois",
+  "lang": "fr",
+  "description": "Bâtissez un réseau de transport de 1850 à nos jours.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#1d2329",
+  "theme_color": "#1d2329",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
