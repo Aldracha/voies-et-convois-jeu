@@ -146,6 +146,14 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 #layers .chip{font-size:13px;height:30px}#layers .chip.on{border-color:var(--acc);color:#f2d39a}
 
 .seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 45%}
+
+/* tutoriel */
+#coach{position:fixed;top:calc(92px + env(safe-area-inset-top));left:8px;right:8px;z-index:6;display:none;background:#f2b33d;color:#1b1b1b;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#coach .cb{display:flex;justify-content:space-between;align-items:center;margin-top:6px}#coach small{opacity:.7}
+#coach button{background:#1b1b1b;color:#f2d39a;border:0;border-radius:8px;padding:5px 10px;font:inherit;font-size:12px}
+@media(min-width:760px){#coach{left:auto;width:380px}}
+@keyframes pulse{0%,100%{box-shadow:inset 0 0 0 0 #f2b33d00}50%{box-shadow:inset 0 0 0 3px #f2b33d}}
+#bar button.pulse{animation:pulse 1.2s infinite;border-radius:10px}
 </style>
 </head>
 <body>
@@ -160,6 +168,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 <button id="goal"></button>
 <button id="lay">🗺️</button>
 <div id="layers"></div>
+<div id="coach"></div>
 <div id="hint"></div>
 <div id="toast"></div>
 <div id="sheet"></div>
@@ -182,7 +191,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.9.6'; // remplacé par build.py
+const VER_TXT='0.9.7'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -982,7 +991,7 @@ const load=v=>v.cargo.reduce((s,b)=>s+b.q,0);
 // Paiement à la livraison finale : quantité × tarif × distance (gare d'origine → destination).
 // La recette est ensuite répartie entre les lignes et véhicules au prorata de la distance que chacun a parcourue.
 function payLines(c,P){let D=0;for(const k in c)D+=c[k];if(D<=0)return;
-  for(const k in c){const s=P*c[k]/D,[li,vi]=k.split(':').map(Number);const L=lineById(li);if(L)L.py+=s;const V=G.vehs.find(x=>x.id===vi);if(V)V.py+=s}}
+  for(const k in c){const s=P*c[k]/D,[li,vi]=k.split(':').map(Number);const L=lineById(li);if(L){L.py+=s;L.pm=(L.pm||0)+s}const V=G.vehs.find(x=>x.id===vi);if(V)V.py+=s}}
 function arrive(v,l,st){const a=unloadAt(v,l,st),b=loadAt(v,l,st);v.wait=1.5+(a+b)*.02}
 function unloadAt(v,l,st){
   let moved=0;const key=l.id+':'+v.id;
@@ -1061,6 +1070,8 @@ function monthly(){
     WID.forEach((X,i)=>{if(X&&i>1&&X.y===t)toast(`↔️ Nouveau : ${X.n}. Touchez un tronçon routier pour l’élargir.`,true)})}
   if(y!==yBefore){yearlyEvent(y);ctRefresh();prospect()}
   if(G.month===6)ctRefresh();
+  for(const l of G.lines){const vs=G.vehs.filter(x=>x.line===l.id),cost=vs.reduce((a,x)=>a+runOf(x),0)*DF().run/12;
+    (l.hm=l.hm||[]).push([Math.round(l.pm||0),Math.round(cost),l.fn?Math.round(l.fs/l.fn*100):-1]);if(l.hm.length>24)l.hm.shift();l.pm=0;l.fs=0;l.fn=0}
   activateIndustries(false);
   const served=servedSet();
   refreshAcc();
@@ -1291,7 +1302,7 @@ function updVeh(v,dt){
     if(v.leg===0&&l.minLoad&&(v.ww||0)<40){const cap=capOf(v);if(cap>0&&load(v)<cap*l.minLoad){v.ww=(v.ww||0)+1;loadAt(v,l,stById(l.stops[0]));v.wait=1;return}}
     v.ww=0;
     if(!v.bd&&ageOf(v)>lifeOf(v)&&Math.random()<Math.min(.4,(ageOf(v)-lifeOf(v))*.04)){v.bd=1;v.wait=10;floaters.push({x:R.legs[v.leg].pts[0][0],y:R.legs[v.leg].pts[0][1]-.5,txt:'🔧 Panne',t:1.6,c:1});return}
-    v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg]);if(M.m==='rail'&&speed<=2)snd('whistle',9)}return}
+    v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg]);{const c=capOf(v);if(c>0){l.fs=(l.fs||0)+load(v)/c;l.fn=(l.fn||0)+1}}if(M.m==='rail'&&speed<=2)snd('whistle',9)}return}
   const lg=legOf(v,R);let k=v.k||0;while(k<lg.segL.length-1&&lg.cum[k+1]<=v.d)k++;v.k=k;
   const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
   v.d+=Math.min(M.s,lim)*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))/12*dt;
@@ -1839,6 +1850,22 @@ function lineFlows(l){const out=[],seen=new Set();
       out.push({t,from:st.name,sid:id,txt,ok,pr})}}
   return out}
 const PRI_TXT={0:'Auto',1:'⭐ Priorité','-1':'🚫 Ignorer'};
+// diagnostic de ligne : courbe recette / entretien sur 24 mois, remplissage au départ, conseil
+function lineDiag(l,vs){const H=l.hm||[];if(H.length<2||!vs.length)return'';
+  const n=H.length,Wd=300,Hd=80,mx=Math.max(1,...H.map(h=>Math.max(h[0],h[1]))),bw=Wd/24;
+  const bars=H.map((h,i)=>{const x=(24-n+i)*bw,y=Hd-14-h[0]/mx*(Hd-22);return`<rect x="${(x+1).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${(Hd-14-y).toFixed(1)}" fill="${h[0]>=h[1]?'#46c86e':'#e6503c'}" opacity=".85"/>`}).join('');
+  const cl=H.map((h,i)=>`${((24-n+i+.5)*bw).toFixed(1)},${(Hd-14-h[1]/mx*(Hd-22)).toFixed(1)}`).join(' ');
+  const fill=H.filter(h=>h[2]>=0).slice(-6),fa=fill.length?Math.round(fill.reduce((a,h)=>a+h[2],0)/fill.length):null;
+  const last6=H.slice(-6),marg=last6.reduce((a,h)=>a+h[0]-h[1],0);
+  const M=VM[vs[0].model],waiting=Math.max(0,...l.stops.map(id=>{const s=stById(id);if(!s)return 0;return Math.max(0,...Object.entries(s.pool).filter(([t])=>M.k==='pass'?t==='pass':t!=='pass').map(([,q])=>q))}));
+  let tip='';
+  if(fa!=null&&fa<25&&vs.length>1)tip=`💡 Véhicules peu remplis (${fa} % au départ) : retirez-en un, ou réglez « Attendre au départ ».`;
+  else if(fa!=null&&fa>80&&waiting>capOf(vs[0])*2)tip=`💡 Véhicules pleins (${fa} %) et ${fmtN(Math.floor(waiting))} unités attendent : ajoutez un véhicule.`;
+  else if(marg<0)tip='💡 Ligne déficitaire sur 6 mois : allongez-la vers un acheteur plus lointain (payé à la distance), ou retirez un véhicule.';
+  else if(fa!=null)tip=`✅ Remplissage ${fa} % au départ, marge positive.`;
+  return`<div class="sec">Diagnostic · 24 derniers mois</div><svg viewBox="0 0 ${Wd} ${Hd}" style="width:100%;height:80px;background:#1b242c;border-radius:8px">${bars}<polyline points="${cl}" fill="none" stroke="#f2b33d" stroke-width="1.6"/>
+    <text x="4" y="10" fill="#9fb0bf" font-size="9">${fmtS(mx)} / mois</text><text x="4" y="${Hd-3}" fill="#9fb0bf" font-size="9">barres : recette (vert si elle couvre l’entretien) · ligne orange : entretien</text></svg>
+    <p class="sub">${tip}</p>`}
 function renderView(keep){DIRTY=1;
   if(!view)return;const sc=sheet.scrollTop;let h='';const v=view;
   if(v.k==='station'){const s=stById(v.id);if(!s){closeSheet();return}
@@ -1959,6 +1986,7 @@ function renderView(keep){DIRTY=1;
     ${S.jam?`<p class="warn">🚦 Circulation dense sur ${S.jam} tronçon(s) : les véhicules se gênent. ${l.mode==='rail'?'Retirez des trains ou passez à une voie plus rapide.':'Passez en 2×2 (dès 1960) ou retirez des véhicules.'}</p>`:''}
     ${vs.some(x=>BLOCK.has(x.id))?`<p class="warn">⛔ ${vs.filter(x=>BLOCK.has(x.id)).length} train(s) bloqué(s) en gare : la voie est pleine. ${S.full?`<button class="btn s sm" data-a="olink" data-id="${S.full.id}">Améliorer la voie</button>`:''}</p>`:''}
     ${vs.some(x=>VM[x.model].elec)&&R&&!R.elecOK?`<p class="warn">⚡ Locomotive électrique à l’arrêt : toute la ligne doit être en voie électrifiée.</p>`:''}
+    ${lineDiag(l,vs)}
     <div class="row"><span>Recette cette année</span><span class="r">${fmt(l.py)}</span></div>
     <div class="row"><span>Marge l’an passé<br><span class="sub">recette ${fmt(l.ply||0)} − entretien ${fmt(cost)}</span></span><span class="r"><b style="color:var(${marg>=0?'--good':'--bad'})">${fmt(marg)}</b></span></div>
     ${l.hq||l.lhq?`<div class="row"><span>📦 Apporté aux entrepôts<br><span class="sub">${fmtN(l.lhq||0)} l’an passé</span></span><span class="r">${fmtN(l.hq||0)}<br><span class="sub">cette année</span></span></div>`:''}
@@ -2121,7 +2149,8 @@ function renderView(keep){DIRTY=1;
     <p>👷 Les industries ont besoin de <b>travailleurs</b> : amenez des voyageurs à leur gare pour augmenter leur production. Les villes <b>attractives</b> (besoins satisfaits, bien desservies, emplois accessibles) attirent les habitants des villes voisines.</p>
     <p>📜 Les <b>contrats</b> demandent de livrer une quantité à une ville ou une usine avant une date, contre une prime.</p>
     <p>⛏️ Les mines <b>s’épuisent</b>, des <b>événements</b> (hiver, grève, crise de 1929…) bousculent l’économie. L’onglet ⚠️ de 📋 Gestion signale les problèmes.</p>
-    <div class="btns"><button class="btn" data-a="close">C’est parti</button></div>`;
+    <div class="btns"><button class="btn" data-a="close">C’est parti</button></div>
+    <div class="btns"><button class="btn" data-a="tuto">🎓 Relancer le tutoriel</button></div>`;
   }
   else if(v.k==='io'){
     h=`<div class="sh-h"><h3>${v.mode==='export'?'Exporter':'Importer'} la partie</h3><button class="x" data-a="close">✕</button></div>
@@ -2138,6 +2167,7 @@ function renderView(keep){DIRTY=1;
 }
 const ACT={
   close:closeSheet,
+  tuto:()=>{closeSheet();setMode('view');tutoStart()},
   sandbox:()=>openView({k:'sandbox'}),sbj:d=>sbJump(+d.n),sbg:d=>sbGoto(+d.y),sbx:()=>sbExploreAll(),
   sbt:()=>{G.tokens+=5;toast('🧪 +5 concessions');refresh()},
   sbs:d=>{speed=+d.n;syncSpd();renderView(true)},
@@ -2330,7 +2360,7 @@ const HACT={
   go:()=>{if(G&&(G.stations.length||hadLocal))saveLocal();newGame(0,homeSt.diff||'normal',homeSt.map||'');G.techOff=!OPTS.tech;G.lastEry=ery();
     if(homeSt.sb){G.sb=1;G.money=Math.max(G.money,1e8);if((homeSt.era||1850)>1850)sbGoto(homeSt.era)}
     closeSheet();saveLocal();hadLocal=true;homeSpeed=1;hideHome();if(G.sb)toast('🧪 Bac à sable : menu ☰ → 🧪 pour avancer le temps',true);
-    if(!OPTS.seenHelp){OPTS.seenHelp=true;saveOpts();speed=0;syncSpd();openView({k:'help'})}},
+    if(!OPTS.tutoDone&&!G.sb)tutoStart();else if(!OPTS.seenHelp){OPTS.seenHelp=true;saveOpts();speed=0;syncSpd();openView({k:'help'})}},
 };
 home.addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b||b.disabled)return;const f=HACT[b.dataset.h];if(f)f(b.dataset)});
 // ====================== MODE COURT : SCÉNARIOS ET RECORDS ======================
@@ -2460,6 +2490,28 @@ function sbView(){const y=year(),ys=[1875,1900,1920,1935,1950,1960,1970,1985,200
   <p class="sub">Aux vitesses ×16 à ×64, les véhicules simulés restent justes mais l’affichage saute ; revenez à ×1 à ×8 avec les boutons du haut.</p>
   <div class="sec">Villes</div>
   <div class="btns"><button class="btn s sm" data-a="sbp">👥 Population +50 %</button></div>`}
+// ====================== TUTORIEL GUIDÉ ======================
+// 8 étapes qui avancent toutes seules quand le joueur a fait l'action demandée. Bandeau en haut de l'écran,
+// bouton de la barre du bas concerné qui clignote. Proposé à la première partie libre, relançable depuis l'aide.
+function tutoTowns(){const T=G.towns.filter(t=>townVis(t)&&G.par[pIdx(t.x,t.y)]).sort((a,b)=>b.pop-a.pop),a=T[0];
+  const b=T.filter(t=>t!==a).sort((x,y)=>Math.hypot(x.x-a.x,x.y-a.y)-Math.hypot(y.x-a.x,y.y-a.y))[0];return[a,b]}
+const tutoServed=(tw)=>G.stations.some(s=>s.ct.includes(tw.id));
+const TUTO=[
+  {t:()=>`👋 Bienvenue ! Votre compagnie transporte voyageurs et marchandises. Commençons par une ligne de diligences entre ${tutoTowns()[0]?.name} et ${tutoTowns()[1]?.name}. Touchez 🚉 Gare en bas.`,btn:'station',ok:()=>mode==='station'||G.stations.length>0},
+  {t:()=>`Touchez la carte au milieu de ${tutoTowns()[0]?.name}, choisissez 🚏 Arrêt routier, puis Construire. Le carré montre la zone desservie.`,btn:'station',ok:()=>{const [a]=tutoTowns();return a&&tutoServed(a)}},
+  {t:()=>`Bien ! Posez un deuxième arrêt dans ${tutoTowns()[1]?.name}.`,btn:'station',ok:()=>{const [a,b]=tutoTowns();return a&&b&&tutoServed(a)&&tutoServed(b)}},
+  {t:()=>`Reliez-les : touchez 🛣️ Route, puis le premier arrêt et le second. Un tracé est proposé : Construire.`,btn:'road',ok:()=>G.links.some(L=>L.mode==='road')},
+  {t:()=>`Créez la ligne : touchez 🚏 Ligne, puis les deux arrêts dans l’ordre, puis « Créer la ligne ».`,btn:'line',ok:()=>G.lines.length>0},
+  {t:()=>`Dans la fiche de la ligne, achetez une 👤 Diligence. Les voyageurs sont payés à la distance parcourue.`,btn:null,ok:()=>G.vehs.length>0},
+  {t:()=>`🎉 Votre première diligence roule ! Les marchandises maintenant : posez un arrêt à côté d’une industrie (🌲 forêt, 🌾 champ, 🥕 maraîcher…), puis un autre chez son acheteur (scierie, boulangerie, ville qui en a besoin), reliez-les et créez une ligne avec une charrette du bon type (🪵 plateau pour le bois).`,btn:'station',
+    ok:()=>G.vehs.some(v=>VM[v.model].k==='cargo'&&v.cargo.length)},
+  {t:()=>`Bravo, la marchandise circule ! Pour la suite : 🎯 Étapes donne vos objectifs (et des concessions pour explorer), 📋 Gestion signale les problèmes, le bouton 🗺️ en haut à droite affiche des calques. Bon jeu !`,btn:'goals',ok:()=>false,end:1}];
+function tutoUpd(){const el=$('#coach');if(!G||G.tuto==null||G.tuto>=TUTO.length){el.style.display='none';document.querySelectorAll('#bar .pulse').forEach(b=>b.classList.remove('pulse'));return}
+  const S=TUTO[G.tuto];if(S.ok()){G.tuto++;snd('buy',0);if(G.tuto>=TUTO.length){OPTS.tutoDone=true;saveOpts()}return tutoUpd()}
+  const txt=S.t();if(el.dataset.t!==txt){el.dataset.t=txt;el.innerHTML=`<div>${esc(txt)}</div><div class="cb"><small>${G.tuto+1} / ${TUTO.length}</small><button data-c="${S.end?'end':'skip'}">${S.end?'Terminer':'Passer le tutoriel'}</button></div>`}
+  el.style.display='block';document.querySelectorAll('#bar button').forEach(b=>b.classList.toggle('pulse',!!S.btn&&(b.dataset.m===S.btn||b.dataset.p===S.btn)))}
+function tutoStart(){G.tuto=0;tutoUpd()}
+$('#coach').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;G.tuto=TUTO.length;OPTS.tutoDone=true;saveOpts();tutoUpd()});
 // ====================== SAUVEGARDE ======================
 function serialize(){return JSON.stringify({...G,savedAt:Date.now()})}
 function migrate(o){
@@ -2545,7 +2597,7 @@ function frame(now){
   if(speed>0&&!G.over){const sdt=dt*speed;computeTraffic();G.mt+=sdt;while(G.mt>=MONTH_SEC){G.mt-=MONTH_SEC;monthly()}
     for(const v of G.vehs)updVeh(v,sdt)}
   for(const f of floaters)f.t-=dt;floaters=floaters.filter(f=>f.t>0);
-  uiT+=dt;if(uiT>.5){uiT=0;checkGoals();scenCheck();updGoalChip();const m=$('#money');m.textContent=(G.sb?'🧪 ':'')+fmtS(G.money);m.classList.toggle('neg',G.money<0);
+  uiT+=dt;if(uiT>.5){uiT=0;checkGoals();scenCheck();tutoUpd();updGoalChip();const m=$('#money');m.textContent=(G.sb?'🧪 ':'')+fmtS(G.money);m.classList.toggle('neg',G.money<0);
     $('#date').innerHTML=MONTHS[G.month%12]+' '+year()+(techAdv()?'<small>⚙️ '+ery()+'</small>':'');
     if(view&&['station','town','ind','line','fin','goals','links'].includes(view.k)&&performance.now()-sheetTouch>1500)renderView(true)}
   const idle=OPTS.eco&&!DIRTY&&((speed===0&&!floaters.length&&now-lastInput>1500)||home.classList.contains('open'));
@@ -2561,7 +2613,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},tutoStart,tutoUpd,buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
