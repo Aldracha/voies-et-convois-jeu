@@ -204,7 +204,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.4 essai'; // remplacé par build.py
+const VER_TXT='0.11.5 essai'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -1407,7 +1407,7 @@ function updVeh(v,dt){
     v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg]);{const c=capOf(v);if(c>0){l.fs=(l.fs||0)+load(v)/c;l.fn=(l.fn||0)+1}}if(M.m==='rail'&&speed<=2)snd('whistle',9)}return}
   const lg=legOf(v,R);let k=v.k||0;while(k<lg.segL.length-1&&lg.cum[k+1]<=v.d)k++;v.k=k;
   const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'||M.m==='sea'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
-  v.d+=effS(Math.min(M.s,lim))*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))/12*dt;
+  v.d+=spdAt(M,effS(Math.min(M.s,lim))/12,v.d,lg.len)*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))*dt;
   if(v.d>=lg.len){v.leg=(v.leg+1)%R.legs.length;v.d=0;v.k=0;v.st='load';setLg(v,null);const st=stById(lg.to);if(st){if(quaiTake(st))arrive(v,l,st);else{v.qw=st.id;v.wait=.3}}}
 }
 // tracé de l'étape en cours, gardé à part (non sauvegardé) pour que les changements d'itinéraire ne téléportent pas le véhicule
@@ -1443,6 +1443,13 @@ function WCAP(c){let v=WCM.get(c);if(v!==undefined)return v;const x0=(c%W)*3,y0=
   for(let j=0;j<3;j++)for(let i=0;i<3;i++){const x=x0+i,y=y0+j;if(x<W&&y<H&&ter[idx(x,y)]===3)n++}v=n<=4?1:n<=7?2:4;WCM.set(c,v);return v}
 // index du point du tracé à la distance d (recherche dichotomique dans cum)
 function ptAt(lg,d){let a=0,b=lg.cum.length-1;while(a<b){const m=(a+b+1)>>1;if(lg.cum[m]<=d)a=m;else b=m-1}return a}
+// accélération et freinage des trains et des avions (cases par seconde²) : un véhicule rapide n'atteint sa vitesse de pointe
+// que sur un long trajet. TGV : ~20 cases pour lancer, autant pour freiner ; avion : ~35 cases (décollage, approche).
+// Locomotive à vapeur : 2 cases. Les routes et l'eau gardent un départ immédiat (vitesses faibles).
+const ACC={rail:2.5,air:4},ACC_MIN=.8;
+const spdAt=(M,sp,d,len)=>{const a=ACC[M.m];return a?Math.min(sp,Math.max(ACC_MIN,Math.sqrt(2*a*Math.max(0,Math.min(d,len-d))))):sp};
+// durée (secondes réelles) d'une étape de len cases à la vitesse de pointe sp, accélération et freinage compris
+function legSec(M,sp,len){const a=ACC[M.m];if(!a)return len/sp;const dA=sp*sp/(2*a);return len>=2*dA?len/sp+sp/a:2*Math.sqrt(len/a)}
 function computeTraffic(){countQuais();
   const cnt=new Map(),cc=new Map();
   for(const v of G.vehs){if(v.st!=='run')continue;const R=LR[v.line];if(!R||!R.ok)continue;const lg=legOf(v,R);if(!lg)continue;
@@ -2144,6 +2151,9 @@ function renderView(keep){DIRTY=1;
     ${vs.some(x=>BLOCK.has(x.id))?`<p class="warn">⛔ ${vs.filter(x=>BLOCK.has(x.id)).length} train(s) bloqué(s) en gare : la voie est pleine. ${S.full?`<button class="btn s sm" data-a="olink" data-id="${S.full.id}">Améliorer la voie</button>`:''}</p>`:''}
     ${vs.some(x=>VM[x.model].elec)&&R&&!R.elecOK?`<p class="warn">⚡ Locomotive électrique à l’arrêt : toute la ligne doit être en voie électrifiée.</p>`:''}
     ${lineDiag(l,vs)}
+    ${(()=>{const M=vs.length&&VM[vs[0].model];if(!M||!R||!R.legs||!R.legs.length)return'';const sp=effS(M.s)/12;
+      let t=0,tf=0,len=0;for(const lg of R.legs){t+=legSec(M,sp,lg.len);tf+=lg.len/sp;len+=lg.len}const j=Math.round(t/MONTH_SEC*30),pct=Math.round(tf/t*100);
+      return`<div class="row"><span>⏱️ Tour complet de la ligne<br><span class="sub">${ACC[M.m]?(pct>=85?'vitesse de pointe atteinte sur l’essentiel du trajet':`accélérations et freinages : ${100-pct} % du temps perdu — ce véhicule rapide gagnerait à rouler sur plus long`):'départ immédiat'}</span></span><span class="r">${j<60?j+' jours':(j/30).toFixed(1).replace('.',',')+' mois'}</span></div>`})()}
     <div class="row"><span>Recette cette année</span><span class="r">${fmt(l.py)}</span></div>
     <div class="row"><span>Marge l’an passé<br><span class="sub">recette ${fmt(l.ply||0)} − entretien ${fmt(cost)}</span></span><span class="r"><b style="color:var(${marg>=0?'--good':'--bad'})">${fmt(marg)}</b></span></div>
     ${l.hq||l.lhq?`<div class="row"><span>📦 Apporté aux entrepôts<br><span class="sub">${fmtN(l.lhq||0)} l’an passé</span></span><span class="r">${fmtN(l.hq||0)}<br><span class="sub">cette année</span></span></div>`:''}
@@ -2859,7 +2869,7 @@ const iaPrice=M=>M.p+iaNw(M)*(M.wp||0), iaRun=M=>(M.run+iaNw(M)*(M.wr||0))*DF().
 const iaPer=M=>M.m==='rail'?wcM(M)*iaNw(M):capM(M);
 // meilleur nombre de véhicules et bénéfice annuel d'une liaison
 function iaPlan(M,len,unit,fAB,fBA,vmax,nmax){
-  const trips=IA_YR/(2*len/iaSpd(M,vmax)+8),cap1=iaPer(M)*trips,R=[];
+  const trips=IA_YR/(2*legSec(M,iaSpd(M,vmax),len)+8),cap1=iaPer(M)*trips,R=[];
   for(let n=1;n<=nmax;n++){const moved=Math.min(fAB,n*cap1*.8)+Math.min(fBA,n*cap1*.8),rev=moved*unit;R.push({n,rev,profit:rev-n*iaRun(M),cap1,price:n*iaPrice(M)})}
   return R}
 const iaCoast=(x,y,r)=>{for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const a=x+i,b=y+j;if(a>=0&&b>=0&&a<W&&b<H&&ter[idx(a,b)]===3)return true}return false};
@@ -3227,7 +3237,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},VM,focusOn,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},VM,focusOn,legSec,ACC,sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
