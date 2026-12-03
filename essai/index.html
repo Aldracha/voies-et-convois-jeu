@@ -207,7 +207,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.10 essai'; // remplacé par build.py
+const VER_TXT='0.12.1 essai'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -224,13 +224,19 @@ const CARGO={
   cattle:{n:'Bétail',i:'🐄',r:4.5,c:'#f0eee0'},   meat:{n:'Viande',i:'🥩',r:6.5,c:'#c04040'},
   wool:{n:'Laine',i:'🧶',r:4.5,c:'#f4ecd8'},      clothes:{n:'Vêtements',i:'👕',r:7,c:'#7a5aa8'},
   oil:{n:'Pétrole',i:'🛢️',r:5,c:'#1a1a22'},       fuel:{n:'Carburant',i:'⛽',r:7,c:'#e0b020'},
-  plastic:{n:'Plastique',i:'🧴',r:6,c:'#40b0c0'}, appl:{n:'Électroménager',i:'📺',r:9,c:'#e8e8f0'}
+  plastic:{n:'Plastique',i:'🧴',r:6,c:'#40b0c0'}, appl:{n:'Électroménager',i:'📺',r:9,c:'#e8e8f0'},
+  // essai 0.12.1 : nouvelles filières ; per = périssable (mois de fraîcheur à pleine valeur, puis la valeur baisse jusqu'à 25 %)
+  fish:{n:'Poisson',i:'🐟',r:5.5,c:'#5aa0c8',per:1},
+  grapes:{n:'Raisin',i:'🍇',r:4.5,c:'#7a3a8a',per:1.5}, wine:{n:'Vin',i:'🍷',r:8,c:'#8a1a3a'},
+  stone:{n:'Pierre',i:'🧱',r:4,c:'#b0a898'},       cement:{n:'Ciment',i:'🏗️',r:6.5,c:'#9a9a90'}
 };
 // biens consommés par les villes, et année d'apparition
-const GOOD_Y={planks:1850,bread:1850,veg:1850,meat:1875,tools:1875,clothes:1900,fuel:1930,appl:1955};
+const GOOD_Y={planks:1850,bread:1850,veg:1850,meat:1875,tools:1875,clothes:1900,fuel:1930,appl:1955,fish:1850,wine:1850,cement:1890};
+// taille minimale d'une ville pour réclamer ce bien (le vin est un produit de luxe, le ciment sert aux grandes villes qui bâtissent)
+const NEED_MINPOP={wine:1500,cement:3000};
 const CONSUMER=Object.keys(GOOD_Y);
 // besoin annuel d'une ville, par habitant : 1 000 hab. = 200 pains, 100 planches… par an
-const NEED_Y={bread:.2,veg:.15,planks:.1,meat:.1,tools:.05,clothes:.08,fuel:.1,appl:.04};
+const NEED_Y={bread:.2,veg:.15,planks:.1,meat:.1,tools:.05,clothes:.08,fuel:.1,appl:.04,fish:.08,wine:.06,cement:.08};
 const ERAS=[
   {y:1850,n:'Ère rurale',i:'🌾'},
   {y:1875,n:'Révolution industrielle',i:'🔥'},
@@ -256,7 +262,12 @@ const IND={
   oil:{n:'Puits de pétrole',i:'🛢️',c:'#2e2e3a',out:'oil',base:25,yr:1930,res:[50000,120000]},
   refin:{n:'Raffinerie',i:'🏭',c:'#7a6a3a',in:['oil'],out:'fuel',yr:1930},
   chem:{n:'Usine chimique',i:'⚗️',c:'#3a8a8a',in:['oil'],out:'plastic',yr:1955},
-  appl:{n:'Usine d’électroménager',i:'🔌',c:'#5a6ab0',in:['steel','plastic'],out:'appl',yr:1955}
+  appl:{n:'Usine d’électroménager',i:'🔌',c:'#5a6ab0',in:['steel','plastic'],out:'appl',yr:1955},
+  fishery:{n:'Pêcherie',i:'🎣',c:'#3a7aa8',out:'fish',base:15,yr:1850},
+  vine:{n:'Vignoble',i:'🍇',c:'#6a3a7a',out:'grapes',base:15,yr:1850},
+  chai:{n:'Chai',i:'🍷',c:'#7a2a3a',in:['grapes'],out:'wine',yr:1850},
+  quarry:{n:'Carrière',i:'⛰️',c:'#a89a88',out:'stone',base:18,yr:1885,res:[40000,90000]},
+  cement:{n:'Cimenterie',i:'🏗️',c:'#8a8a82',in:['stone','coal'],out:'cement',yr:1890}
 };
 // Route : un véhicule. Rail : une locomotive + des wagons (wc places par wagon, mw wagons max, wp prix, wr entretien/an)
 const VEH=[
@@ -301,7 +312,7 @@ const CLS={
   couvert:{n:'Fourgon',i:'📦',c:'#8a3a2a'},
   citerne:{n:'Citerne',i:'🛢️',c:'#2a2a30'},
   betail:{n:'Bétaillère',i:'🐄',c:'#a08f6a'}};
-const CLS_OF={wheat:'vrac',coal:'vrac',iron:'vrac',wood:'plateau',planks:'plateau',steel:'plateau',bread:'couvert',veg:'couvert',tools:'couvert',clothes:'couvert',meat:'couvert',appl:'couvert',plastic:'couvert',oil:'citerne',fuel:'citerne',cattle:'betail'};
+const CLS_OF={wheat:'vrac',coal:'vrac',iron:'vrac',wood:'plateau',planks:'plateau',steel:'plateau',bread:'couvert',veg:'couvert',tools:'couvert',clothes:'couvert',meat:'couvert',appl:'couvert',plastic:'couvert',oil:'citerne',fuel:'citerne',cattle:'betail',fish:'couvert',grapes:'couvert',wine:'couvert',stone:'vrac',cement:'vrac'};
 const clsOf=t=>t==='pass'?'pass':CLS_OF[t];
 const clsAvail=()=>Object.keys(CLS).filter(c=>Object.keys(CLS_OF).some(t=>CLS_OF[t]===c&&cargoYear(t)<=ery()));
 const nWag=v=>VM[v.model].m==='rail'?(v.wg?v.wg.length:0):0;
@@ -482,12 +493,18 @@ function indAff(k,x,y){const m=tileM(),A=(i,j)=>ALT?ALT[idx(clamp(i,0,W-1),clamp
     case'sheep':return band(a,500,1800,400)*1.2+hi*1.5;
     case'coal':case'iron':return hi*2.5+band(a,200,1200,400)*.5;
     case'oil':return band(a,0,200,200)+(sl<2?.5:0);
+    // pêcherie : au bord de l'eau (mer, lac ou grande rivière) ; vigne sur les coteaux ensoleillés ; carrière dans les reliefs
+    case'fishery':{const w=cnt(3,2);return w>.12?2.5+w*3:-6}
+    case'vine':return band(a,60,550,200)+(sl>=1.5&&sl<9?1.2:0)-fo*1.5+(tw<30?.3:0);
+    case'quarry':return hi*2+(sl>4?1:sl>2?.5:0)+band(a,150,1200,400)*.4;
     default:return(sl<3?1:sl<6?.5:0)+(tw<30?1-Math.abs(tw-15)/30:0)+band(a,0,500,400)*.5+(k==='steel'?Math.min(1,wat*5)*.5:0)}}
 function pickTypes(R,d,p){const rm=!!RM(),W8=[['forest',rm?4.5:3],['saw',1.2],['field',3],['bakery',1.2],['garden',2],['coal',d>=1?2:.4],['iron',d>=1?2:.4],['steel',1],['toolw',.8],['ranch',rm?2.6:1.6],['abattoir',.9],
-    ['sheep',d>=1?1.6:.2],['mill',d>=1?.8:.1],['oil',d>=2?1.8:0],['refin',d>=2?.8:0],['chem',d>=2?.6:0],['appl',d>=3?.7:0]];
+    ['sheep',d>=1?1.6:.2],['mill',d>=1?.8:.1],['oil',d>=2?1.8:0],['refin',d>=2?.8:0],['chem',d>=2?.6:0],['appl',d>=3?.7:0],
+    ['fishery',1.4],['vine',1.1],['chai',.55],['quarry',d>=1?1.2:.3],['cement',d>=1?.6:.1]];
   // le relief de la zone oriente le tirage : élevage et moutons en montagne, blé en plaine, mines près des massifs
   if(p!=null){const g=parcelGeo(p),mul={field:g.alt<400?1.2:.45,garden:g.alt<450?1:.5,sheep:g.alt>600?2.2:g.alt>400?1.2:.7,ranch:g.alt>250&&g.alt<950?1.6:.8,
-      coal:1+4*g.hi,iron:1+4*g.hi,forest:1+2.5*g.fo,oil:g.alt<200?1.4:.6};for(const e of W8)if(mul[e[0]])e[1]*=mul[e[0]]}
+      coal:1+4*g.hi,iron:1+4*g.hi,forest:1+2.5*g.fo,oil:g.alt<200?1.4:.6,
+      fishery:g.wa>.05?1.3:.02,vine:g.alt>50&&g.alt<550?1.2:.3,quarry:1+3*g.hi};for(const e of W8)if(mul[e[0]])e[1]*=mul[e[0]]}
   const tot=W8.reduce((a,b)=>a+b[1],0),n=2+((R()*3.3)|0),out=[];
   for(let i=0;i<n;i++){let r=R()*tot;for(const [k,w] of W8){r-=w;if(r<=0){out.push(k);break}}}return out}
 // « de » + nom de lieu : du Palais-sur-Vienne, des Cars, d'Isle, de La Souterraine
@@ -502,6 +519,8 @@ function newInd(R,k,x0,y0,yr){
     if(G.inds.some(o=>!o.closed&&Math.abs(o.x-x)<6&&Math.abs(o.y-y)<6))continue;
     if(G.stations.some(s=>Math.abs(s.x-x-.5)<3&&Math.abs(s.y-y-.5)<3))continue;
     nc++;const sc=indAff(k,x,y)+R()*.6;if(sc>bs){bs=sc;best=[x,y]}}
+  // une pêcherie n'existe qu'au bord de l'eau : sans emplacement convenable, la zone n'en a pas
+  if(k==='fishery'&&bs<0)return null;
   if(best){const [x,y]=best;
     let near=null,bd=1e9;for(const o of G.towns){const dd=Math.hypot(o.x-x,o.y-y);if(dd<bd){bd=dd;near=o}}
     const base=`${IND[k].n} ${near?deNom(near.name):'de la plaine'}`;let name=base,i=2;while(G.inds.some(o=>o.name===name))name=`${base} ${i++}`;
@@ -750,7 +769,7 @@ const TIER_POP=[0,0,0,1000,2500,5000,10000];
 // le rayon s'élargit à chaque nouveau besoin (35 cases, puis 70, 105…) : une ville qui grandit réclame des produits lointains → il faut explorer.
 const prodDist=(tw,g)=>{let b=1e9;for(const d of G.inds)if(!d.closed&&IND[d.type].out===g){const h=Math.hypot(d.x-tw.x,d.y-tw.y);if(h<b)b=h}return b};
 function updNeeds(tw){tw.needs=tw.needs||[];const y=ery(),add=[];
-  while(tw.needs.length<tier(tw.pop)){const avail=tw.pref.filter(g=>GOOD_Y[g]<=y&&!tw.needs.includes(g));if(!avail.length)break;
+  while(tw.needs.length<tier(tw.pop)){const avail=tw.pref.filter(g=>GOOD_Y[g]<=y&&!tw.needs.includes(g)&&tw.pop>=(NEED_MINPOP[g]||0));if(!avail.length)break;
     const R=35+35*tw.needs.length;let g=avail.find(x=>prodDist(tw,x)<=R);
     if(!g)g=avail.slice().sort((a,b)=>prodDist(tw,a)-prodDist(tw,b))[0];
     tw.needs.push(g);add.push(g)}
@@ -808,11 +827,17 @@ function destOnLine(l,st,t){let h=Infinity,to=null;for(const id of l.stops){if(i
 function mergeC(c1,q1,c2,q2){const o={},Q=(q1+q2)||1;for(const k in c1)o[k]=c1[k]*q1/Q;for(const k in c2)o[k]=(o[k]||0)+c2[k]*q2/Q;return o}
 // capK (voyageurs) : plafond propre à une destination. Sans lui, une destination mal desservie remplissait les 500 places
 // de l'arrêt et les autres lignes partaient à vide (0.11.1, trouvé par le robot).
-function addLot(st,t,o,q,c,capK){st.lots=st.lots||{};const L=st.lots[t]||(st.lots[t]={});const tot=st.pool[t]||0,cap=st.wh&&t!=='pass'?WH_MAX:POOL_MAX;
+// marchandises périssables (poisson, raisin) : âge moyen du lot, pondéré par les quantités (en mois de jeu)
+const gNow=()=>G.month+(G.mt||0)/MONTH_SEC;
+const mixTs=(t1,q1,t2,q2)=>t1==null?t2:t2==null?t1:(t1*q1+t2*q2)/Math.max(1e-9,q1+q2);
+// valeur restante d'un lot périssable : pleine pendant `per` mois, puis baisse jusqu'à 25 % à 2 × per
+function freshF(t,ts){const p=CARGO[t]&&CARGO[t].per;if(!p||ts==null)return 1;const age=gNow()-ts;return age<=p?1:Math.max(.25,1-.75*(age-p)/p)}
+function addLot(st,t,o,q,c,capK,ts){st.lots=st.lots||{};const L=st.lots[t]||(st.lots[t]={});const tot=st.pool[t]||0,cap=st.wh&&t!=='pass'?WH_MAX:POOL_MAX;
   q=capK?Math.min(q,capK-(L[o]?L[o].q:0)):Math.min(q,cap-tot);if(q<=0)return;
-  const e=L[o];if(e){e.c=mergeC(e.c||{},e.q,c||{},q);e.q+=q}else L[o]={q,c:c||{}};st.pool[t]=tot+q}
+  const per=CARGO[t]&&CARGO[t].per,tn=per?(ts??gNow()):undefined;
+  const e=L[o];if(e){e.c=mergeC(e.c||{},e.q,c||{},q);if(per)e.ts=mixTs(e.ts,e.q,tn,q);e.q+=q}else{L[o]={q,c:c||{}};if(per)L[o].ts=tn}st.pool[t]=tot+q}
 function takeLots(st,t,q,ok){const L=st.lots&&st.lots[t];if(!L)return[];const out=[];
-  for(const k of Object.keys(L)){if(q<=0)break;const o=+k;if(!ok(o))continue;const e=L[k];const n=Math.min(Math.floor(e.q),q);if(n<=0)continue;e.q-=n;q-=n;out.push({o,q:n,c:e.c||{}});if(e.q<1e-6)delete L[k]}
+  for(const k of Object.keys(L)){if(q<=0)break;const o=+k;if(!ok(o))continue;const e=L[k];const n=Math.min(Math.floor(e.q),q);if(n<=0)continue;e.q-=n;q-=n;out.push({o,q:n,c:e.c||{},ts:e.ts});if(e.q<1e-6)delete L[k]}
   st.pool[t]=Object.values(L).reduce((a,b)=>a+b.q,0);return out}
 // ====================== PATHFINDING ======================
 // reuse : attrait des tronçons existants (0,45 = itinéraire « économique », 1 = itinéraire direct)
@@ -1085,9 +1110,11 @@ function unloadAt(v,l,st){
 }
 function deliverLot(v,l,st,b,h,key){{
       const fs=stById(b.from),c=Object.assign({},b.c||{});c[key]=(c[key]||0)+(fs?Math.hypot(fs.x-st.x,fs.y-st.y):0);
-      if(h===0){const o=stById(b.o)||fs,dist=o?Math.hypot(o.x-st.x,o.y-st.y):0,sh=payShare(st,b.t,b.q),pay=Math.round(b.q*CARGO[b.t].r*dist*DF().rev*(evOn('crisis')?.7:1)*sh);
-        const pf=Math.round(pay*fastBonus(c));earn(pf);payLines(c,pf);deliver(st,b.t,b.q);if(pay>0)snd('coin',.35);if(pay>0)floaters.push({x:st.x+.5,y:st.y,txt:(sh<.99?'📉 ':'')+'+'+fmt(pf),t:2,c:sh<.99?1:0})}
-      else{addLot(st,b.t,b.o,b.q,c);l.hq=(l.hq||0)+b.q;floaters.push({x:st.x+.5,y:st.y,txt:'📦 '+b.q+' '+CARGO[b.t].i,t:1.6,c:1})}
+      if(h===0){const o=stById(b.o)||fs,dist=o?Math.hypot(o.x-st.x,o.y-st.y):0,sh=payShare(st,b.t,b.q),fr=freshF(b.t,b.ts),pay0=Math.round(b.q*CARGO[b.t].r*dist*DF().rev*(evOn('crisis')?.7:1)*sh),pay=Math.round(pay0*fr);
+        // périssable arrivé trop tard : la perte est notée sur la ligne (fiche de ligne : « perte de fraîcheur »)
+        if(fr<1)l.rot=(l.rot||0)+(pay0-pay);
+        const pf=Math.round(pay*fastBonus(c));earn(pf);payLines(c,pf);deliver(st,b.t,b.q);if(pay>0)snd('coin',.35);if(pay>0)floaters.push({x:st.x+.5,y:st.y,txt:(fr<.95?'🥀 ':sh<.99?'📉 ':'')+'+'+fmt(pf),t:2,c:sh<.99||fr<.95?1:0})}
+      else{addLot(st,b.t,b.o,b.q,c,undefined,b.ts);l.hq=(l.hq||0)+b.q;floaters.push({x:st.x+.5,y:st.y,txt:'📦 '+b.q+' '+CARGO[b.t].i,t:1.6,c:1})}
       return b.q}}
 function loadAt(v,l,st){
   let moved=0;const others=l.stops.filter(id=>id!==st.id).map(stById).filter(Boolean),cl=vClasses(v);
@@ -1101,7 +1128,7 @@ function loadAt(v,l,st){
     // stockage en entrepôt (H_STORE) : seulement si aucune ligne de cette gare ne mène à un vrai destinataire
     return o=>{const thr=(o===st.id||!st.wh)?Infinity:hHere;return others.some(O=>{if(unlBlk(l,O.id,t))return false;const h=Hof(O,t);return h<thr&&(h<H_STORE||store)})}};
   const take=(t,q)=>{for(const g of takeLots(st,t,q,okOf(t))){moved+=g.q;
-      const ex=v.cargo.find(b=>b.t===t&&b.from===st.id&&b.o===g.o);if(ex){ex.c=mergeC(ex.c||{},ex.q,g.c,g.q);ex.q+=g.q}else v.cargo.push({t,q:g.q,from:st.id,o:g.o,c:Object.assign({},g.c)})}};
+      const ex=v.cargo.find(b=>b.t===t&&b.from===st.id&&b.o===g.o);if(ex){ex.c=mergeC(ex.c||{},ex.q,g.c,g.q);if(g.ts!=null)ex.ts=mixTs(ex.ts,ex.q,g.ts,g.q);ex.q+=g.q}else v.cargo.push({t,q:g.q,from:st.id,o:g.o,c:Object.assign({},g.c),ts:g.ts})}};
   // marchandises prioritaires : elles prennent d'abord toute la place disponible
   for(const t of types)if(P[t]===1){const c=clsOf(t),free=capCls(v,c)-loadCls(v,c);if(free>0)take(t,free)}
   // 1er passage : place partagée entre marchandises d'une même famille, au prorata du stock (un gros tas de bois n'empêche plus d'emporter les planches)
@@ -1188,7 +1215,7 @@ function monthly(){
   spend(((run+maint)*DF().run+G.loan*DF().rate)/12);
   if(G.month%12===0){
     G.fin.lInc=G.fin.inc;G.fin.lExp=G.fin.exp;G.fin.inc=0;G.fin.exp=0;
-    for(const v of G.vehs){v.ply=v.py;v.py=0}for(const l of G.lines){l.ply=l.py;l.py=0;l.lhq=l.hq||0;l.hq=0}
+    for(const v of G.vehs){v.ply=v.py;v.py=0}for(const l of G.lines){l.ply=l.py;l.py=0;l.lhq=l.hq||0;l.hq=0;l.lrot=l.rot||0;l.rot=0}
     for(const m of VEH)if(m.y===y)toast(`🆕 Nouveau véhicule disponible : ${m.n}`);
     saveCloud();
   }
@@ -2167,7 +2194,7 @@ function renderView(keep){DIRTY=1;
   }
   else if(v.k==='town'){const tw=G.towns[v.id],served=servedSet(),sts=G.stations.filter(s=>s.ct.includes(tw.id));
     const isS=sts.some(s=>served.has(s.id)),needs=townNeeds(tw),k=tier(tw.pop);
-    const next=tw.pref.find(g=>GOOD_Y[g]<=ery()&&!needs.includes(g)),later=tw.pref.filter(g=>GOOD_Y[g]>ery()).slice(0,2);
+    const next=tw.pref.find(g=>GOOD_Y[g]<=ery()&&!needs.includes(g)&&tw.pop>=(NEED_MINPOP[g]||0)),later=tw.pref.filter(g=>GOOD_Y[g]>ery()).slice(0,2);
     const tierN=['','','Village','Bourg','Ville','Grande ville','Métropole'][k];
     h=`<div class="sh-h"><h3>🏘️ ${esc(tw.name)}</h3><button class="x" data-a="close">✕</button></div>
     <div class="row"><span>${tierN}</span><span class="r"><b>${fmtN(tw.pop)} hab.</b></span></div>
@@ -2191,6 +2218,8 @@ function renderView(keep){DIRTY=1;
     h=`<div class="sh-h"><h3>${D.i} ${esc(d.name)}</h3><button class="x" data-a="close">✕</button></div>
     ${D.in?`<div class="sec">Consomme</div>${D.in.map(t=>`<div class="row"><span>${ci(t)}</span><span class="r">stock ${Math.floor(d.stock[t]||0)}</span></div>`).join('')}`:''}
     <div class="sec">Produit</div><div class="row"><span>${ci(D.out)}</span><span class="r">${d.prod} / mois</span></div>
+    ${CARGO[D.out].per?`<p class="sub">🥀 Périssable : pleine valeur s’il est livré en moins de ${String(CARGO[D.out].per).replace('.',',')} mois (temps d’attente au quai compris), puis elle baisse jusqu’à 25 % : visez des trajets courts ou des véhicules rapides.</p>`:''}
+    ${NEED_MINPOP[D.out]?`<p class="sub">Acheté par les villes d’au moins ${fmtN(NEED_MINPOP[D.out])} habitants.</p>`:''}
     <div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><span>👷 Emplois pourvus</span><span class="sub">${fmtN(Math.min(d.work||0,jobsOf(d)))} / ${jobsOf(d)} → ${D.in?'rendement':'production'} ×${prodMul(d).toFixed(2).replace('.',',')}</span></div><div class="meter a"><i style="width:${Math.round(staffOf(d)*100)}%"></i></div></div>
     <p class="sub">Amenez des voyageurs depuis une ville jusqu’à une gare qui dessert cette industrie : ce sont ses travailleurs. ${D.in?'Sans personnel, elle ne rend que 80 % de ce qu’elle consomme ; au complet, 120 %.':'Sans personnel, elle tourne à 80 % ; au complet, à 150 %.'}</p>
     ${!D.in?`<div class="row"><span>Capacité actuelle</span><span class="r">${Math.round(d.rate)} / mois</span></div>`:''}
@@ -2214,6 +2243,7 @@ function renderView(keep){DIRTY=1;
       let t=0,tf=0,len=0;for(const lg of R.legs){t+=legSec(M,sp,lg.len);tf+=lg.len/sp;len+=lg.len}const j=Math.round(t/MONTH_SEC*30),pct=Math.round(tf/t*100);
       return`<div class="row"><span>⏱️ Tour complet de la ligne<br><span class="sub">${ACC_T[M.m]?(pct>=85?'vitesse de pointe atteinte sur l’essentiel du trajet':`accélérations et freinages : ${100-pct} % du temps perdu — ce véhicule rapide gagnerait à rouler sur plus long`):'départ immédiat'}</span></span><span class="r">${j<60?j+' jours':(j/30).toFixed(1).replace('.',',')+' mois'}</span></div>`})()}
     <div class="row"><span>Recette cette année</span><span class="r">${fmt(l.py)}</span></div>
+    ${(l.rot||l.lrot)?`<div class="row"><span>🥀 Perte de fraîcheur<br><span class="sub">Marchandise périssable livrée trop tard : trajet plus court ou véhicules plus rapides.</span></span><span class="r" style="color:#e66">−${fmt(l.rot||l.lrot)}</span></div>`:''}
     <div class="row"><span>Marge l’an passé<br><span class="sub">recette ${fmt(l.ply||0)} − entretien ${fmt(cost)}</span></span><span class="r"><b style="color:var(${marg>=0?'--good':'--bad'})">${fmt(marg)}</b></span></div>
     ${l.hq||l.lhq?`<div class="row"><span>📦 Apporté aux entrepôts<br><span class="sub">${fmtN(l.lhq||0)} l’an passé</span></span><span class="r">${fmtN(l.hq||0)}<br><span class="sub">cette année</span></span></div>`:''}
     <p class="sub">La recette d’une livraison est partagée entre toutes les lignes qui l’ont transportée, au prorata de leur distance.</p>
@@ -2333,7 +2363,7 @@ function renderView(keep){DIRTY=1;
   else if(v.k==='prod'){
     h=`<div class="sh-h"><h3>📖 Chaînes de production</h3><button class="x" data-a="close">✕</button></div>
     <p class="sub">🏘️ = produit réclamé par les villes. Chaque ville en réclame une sélection qui lui est propre.</p>
-    ${ERAS.map(e=>{const lock=e.y>ery(),ks=Object.keys(IND).filter(k=>IND[k].yr===e.y),goods=CONSUMER.filter(g=>GOOD_Y[g]===e.y);
+    ${ERAS.map((e,ei)=>{const lock=e.y>ery(),ny=(ERAS[ei+1]||{y:1e4}).y,ks=Object.keys(IND).filter(k=>IND[k].yr>=e.y&&IND[k].yr<ny),goods=CONSUMER.filter(g=>GOOD_Y[g]>=e.y&&GOOD_Y[g]<ny);
       return`<div class="era ${lock?'lock':''}"><h4><span>${e.i} ${e.n}</span><span class="sub">${lock?'🔒 ':'✅ '}${e.y}</span></h4>${ks.map(k=>`<div class="chain">${chainLine(k)}</div>`).join('')}${goods.length?`<div class="chain">🏘️ Nouveaux besoins : ${goods.map(ci).join(', ')}</div>`:''}</div>`}).join('')}`;
   }
   else if(v.k==='fin'){const f=G.fin,hist=f.hist.slice(-120),mx=Math.max(...hist,1),mn=Math.min(...hist,0);
@@ -2598,12 +2628,12 @@ function renderHome(){const s=homeSt;let h='';
   else if(s.p==='scen'){
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Partie courte</h2></div>
     <p class="hsub">Un objectif, une carte et une durée imposés. La durée est donnée à vitesse ×1 (1 minute = 3 mois de jeu) : la pause ne compte pas, les vitesses ×2 à ×8 l’accélèrent.</p>
-    ${SCEN.map(S=>{const r=REC[S.id];const rec=r&&r.best!=null?(S.goal.k==='score'?' · 🏆 '+fmtS(r.best):' · 🏆 '+starsTxt(r.stars||0)):'';
-      return homeBtn('sgo',S.i,S.t,`${S.map?esc(S.map.slice(3)):'Monde imaginaire'} · 1850 · ${S.min} min${rec}<br>${esc(S.d)}`,{data:`data-id="${S.id}"`})}).join('')}
+    ${SCEN.map(S=>{const r=REC[recKey(S)];const rec=r&&r.best!=null?(S.goal.k==='score'?' · 🏆 '+fmtS(r.best):' · 🏆 '+starsTxt(r.stars||0)):'';
+      return homeBtn('sgo',S.i,S.t+(S.id==='hebdo'?` · semaine ${isoWeek().w}`:''),`${S.map?esc(S.map.slice(3)):'Monde imaginaire'} · 1850 · ${S.min} min${rec}<br>${esc(S.d)}`,{data:`data-id="${S.id}"`})}).join('')}
     ${G.stations.length||hadLocal?'<p class="hsub">La partie en cours reste dans 📂 Mes parties.</p>':''}`}
   else if(s.p==='rec'){
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Records</h2></div>
-    ${SCEN.map(S=>{const r=REC[S.id]||{n:0,w:0};return`<div class="hcard"><b>${S.i} ${esc(S.t)}</b><small>${r.n?`${r.n} partie(s) · ${r.w} réussie(s)`:'Pas encore joué'}</small>
+    ${SCEN.map(S=>{const r=REC[recKey(S)]||{n:0,w:0};return`<div class="hcard"><b>${S.i} ${esc(S.t)}</b><small>${r.n?`${r.n} partie(s) · ${r.w} réussie(s)`:'Pas encore joué'}</small>
       <span class="hrec">${S.goal.k==='score'?(r.best!=null?'🏆 '+fmtS(r.best):'—'):(r.best!=null?starsTxt(r.stars||0)+' · '+mmss(r.best*MONTH_SEC):'—')}</span></div>`}).join('')}
     <p class="hsub">Étoiles : ★★★ en moins de la moitié du temps, ★★ en moins des trois quarts, ★ dans le temps. Le temps affiché est le meilleur, à vitesse ×1.</p>`}
   else if(s.p==='saves'){const ix=slotIdx();
@@ -2614,7 +2644,7 @@ function renderHome(){const s=homeSt;let h='';
   else if(s.p==='end'){const sc=G.scen,S=sc&&scenById(sc.id);if(!S){s.p='main';return renderHome()}const P=scenProg();
     const title=sc.quit?'Scénario abandonné':S.goal.k==='score'?'⏰ Temps écoulé':sc.win?'🏁 Objectif atteint !':'⏰ Temps écoulé';
     h=`<div class="hlogo">${sc.quit?'🏳️':sc.win?'🏆':'⏰'}</div><h1>${title}</h1><p class="hsub">${S.i} ${esc(S.t)}</p>
-    ${S.goal.k==='score'&&!sc.quit?`<p class="hbig">${fmtS(sc.score)}</p><p class="hsub">${sc.best?'🎉 Nouveau record !':'Record : '+fmtS(REC[S.id].best)}</p>`:''}
+    ${S.goal.k==='score'&&!sc.quit?`<p class="hbig">${fmtS(sc.score)}</p><p class="hsub">${sc.best?'🎉 Nouveau record !':'Record : '+fmtS(REC[recKey(S)].best)}</p>${homeBtn('share','📤','Partager mon score',S.id==='hebdo'?'Envoyez-le aux autres joueurs : même carte pour tous cette semaine':'')}`:''}
     ${sc.win&&S.goal.k!=='score'?`<p class="hbig">${starsTxt(sc.stars)}</p><p class="hsub">En ${mmss(sc.used*MONTH_SEC)} sur ${S.min}:00${sc.best?' · 🎉 nouveau record !':''}</p>`:''}
     ${!sc.win&&!sc.quit&&S.goal.k!=='score'?`<p class="hsub">Avancement : ${P.txt}. Presque !</p>`:''}
     <button class="hgo" data-h="sgo" data-id="${S.id}">🔁 Rejouer</button>
@@ -2633,6 +2663,10 @@ function showHome(p){if(!home.classList.contains('open')){homeSpeed=speed||1;spe
 function hideHome(){home.classList.remove('open');speed=homeSpeed||1;syncSpd()}
 function syncSpd(){document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',+x.dataset.s===speed))}
 const HACT={
+  share:async()=>{const sc=G.scen,S=sc&&scenById(sc.id);if(!S)return;const w=isoWeek();
+    const txt=`${S.i} ${S.t}${S.id==='hebdo'?` (semaine ${w.w})`:''} — Voies et Convois : ${fmtS(sc.score)} en ${S.min} min. À toi de faire mieux ! https://aldracha.github.io/voies-et-convois-jeu/`;
+    try{if(navigator.share){await navigator.share({text:txt});return}}catch(e){if(e&&e.name==='AbortError')return}
+    try{await navigator.clipboard.writeText(txt);toast('📋 Score copié : collez-le dans un message',true)}catch(e){toast(txt,true)}},
   main:()=>{homeSt.p='main';renderHome()},new:()=>{homeSt.p='new';renderHome()},scen:()=>{homeSt.p='scen';renderHome()},opts:()=>{homeSt.p='opts';renderHome()},
   rec:()=>{homeSt.p='rec';renderHome()},
   sb:()=>{homeSt.sb=true;homeSt.ai=false;renderHome()},sbx:()=>{homeSt.sb=false;homeSt.ai=false;homeSt.era=1850;renderHome()},aim:()=>{homeSt.ai=true;homeSt.sb=false;homeSt.era=1850;renderHome()},era:d=>{homeSt.era=+d.y;renderHome()},saves:()=>{homeSt.p='saves';renderHome()},
@@ -2673,7 +2707,15 @@ const SCEN=[
   {id:'mag',i:'🎩',t:'Le magnat',map:'',min:30,m0:300000,diff:'difficile',goal:{k:'money',q:1500000},
     d:'Monde imaginaire, difficulté Difficile : atteignez 1,5 M€ de trésorerie nette (emprunts déduits).'},
   {id:'defi',i:'🏁',t:'Défi chronométré',map:'',min:10,m0:400000,diff:'normal',goal:{k:'score'},
-    d:'10 minutes sur un monde imaginaire : gagnez le plus d’argent possible. Score = trésorerie nette gagnée.'}];
+    d:'10 minutes sur un monde imaginaire : gagnez le plus d’argent possible. Score = trésorerie nette gagnée.'},
+  // essai 0.12.1 : la même carte pour tout le monde pendant une semaine (graine = année et numéro de semaine ISO)
+  {id:'hebdo',i:'📅',t:'Défi de la semaine',map:'',min:15,m0:400000,diff:'normal',goal:{k:'score'},seed:()=>{const w=isoWeek();return w.y*100+w.w},
+    d:'La même carte pour tous les joueurs toute la semaine : 15 minutes pour gagner le plus d’argent. Partagez votre score et comparez !'}];
+// semaine ISO (lundi → dimanche) : le défi change chaque lundi
+function isoWeek(d=new Date()){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())),day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);
+  const y=t.getUTCFullYear(),w=Math.ceil(((t-Date.UTC(y,0,1))/864e5+1)/7);return{y,w}}
+// clé des records : une par semaine pour le défi de la semaine
+const recKey=S=>S.id==='hebdo'?`hebdo-${isoWeek().y}-${isoWeek().w}`:S.id;
 const scenById=id=>SCEN.find(s=>s.id===id);
 let REC={};try{REC=JSON.parse(localStorage.getItem(RECKEY)||'{}')}catch(e){}
 const saveRec=()=>{try{localStorage.setItem(RECKEY,JSON.stringify(REC))}catch(e){}};
@@ -2687,7 +2729,7 @@ function scenTown(name){let tw=G.towns.find(t=>t.name===name);if(tw)return tw;
   return G.towns.find(t=>t.name===name)||G.towns.filter(townVis).sort((a,b)=>Math.hypot(a.x-e[1],a.y-e[2])-Math.hypot(b.x-e[1],b.y-e[2]))[0]||null}
 
 function scenStart(id){const S=scenById(id);if(!S)return;
-  newGame(0,S.diff,S.map);G.slot='sc-'+id;G.techOff=!OPTS.tech;G.lastEry=ery();G.money=S.m0;
+  newGame(S.seed?S.seed():0,S.diff,S.map);G.slot='sc-'+id;G.techOff=!OPTS.tech;G.lastEry=ery();G.money=S.m0;
   G.scen={id,end:G.month+S.min*MPM,m0:S.m0,p0:G.del.pass||0,del:0,done:null};
   const g=S.goal;
   if(g.town){const tw=scenTown(g.town);if(tw){g.g.forEach(t=>{if(!tw.needs.includes(t))tw.needs.push(t)});G.scen.tw=tw.id}}
@@ -2724,7 +2766,7 @@ function scenCheck(){const s=G.scen;if(!s||s.free||s.done!=null)return;const S=s
   if(G.month>=s.end)return scenEnd(S.goal.k==='score')}
 function scenEnd(win,quit){const s=G.scen,S=scenById(s.id),used=G.month+G.mt/MONTH_SEC-(s.end-S.min*MPM),lim=S.min*MPM,P=scenProg();
   s.done=G.month;s.win=win;speed=0;syncSpd();
-  const r=REC[s.id]||(REC[s.id]={n:0,w:0});r.n++;
+  const rk=recKey(S),r=REC[rk]||(REC[rk]={n:0,w:0});r.n++;
   s.quit=!!quit;if(quit){}
   else if(S.goal.k==='score'){s.score=P.v;s.best=r.best==null||P.v>r.best;if(s.best)r.best=P.v;r.w++}
   else if(win){r.w++;s.stars=used<=lim*.5?3:used<=lim*.75?2:1;s.used=used;s.best=r.best==null||used<r.best;if(s.best)r.best=used;r.stars=Math.max(r.stars||0,s.stars)}
@@ -2734,7 +2776,7 @@ function scenEnd(win,quit){const s=G.scen,S=scenById(s.id),used=G.month+G.mt/MON
 function scenChip(el){const s=G.scen,S=scenById(s.id),P=scenProg(),pc=P.t?Math.round(Math.max(0,Math.min(1,P.v/P.t))*100):Math.round((1-scenLeft()/(S.min*MPM*MONTH_SEC))*100),left=scenLeft();
   el.innerHTML=`${S.i} <span class="${left<60?'hot':''}">⏱️ ${mmss(left)}</span> <i><b style="width:${pc}%"></b></i> <small>${P.txt}</small>`}
 
-function scenView(){const s=G.scen,S=scenById(s.id),P=scenProg(),r=REC[s.id];
+function scenView(){const s=G.scen,S=scenById(s.id),P=scenProg(),r=REC[recKey(S)];
   return`<div class="sh-h"><h3>${S.i} ${esc(S.t)}</h3><button class="x" data-a="close">✕</button></div>
   <p>${esc(S.d)}</p>
   <div class="row"><span>Temps restant<br><span class="sub">à vitesse ×1 ; la pause ne compte pas</span></span><span class="r"><b>${mmss(scenLeft())}</b> / ${S.min}:00</span></div>
@@ -3283,6 +3325,8 @@ function deserialize(s){
   o=migrate(o);if(o.map&&!/^fr:/.test(o.map))o.map=resolveMap(o.map);G=o;G.gen=G.gen||{};G.junc=G.junc||[];G.ct=G.ct||{offers:[],active:[],done:0,fail:0};G.ev=G.ev||[];buildTerrain();reveal();
   // largeurs : la 0.8.3 n'avait pas de « 4 voies » → ses 2×2, 2×3, 2×4 (4 à 6) deviennent 5 à 7 ; ancienne « voie express 2×2 » = revêtement + largeur
   // 0.8.10 : production de départ réduite d'environ 40 % → on ramène les capacités déjà acquises dans le nouveau barème
+  // essai 0.12.1 : nouveaux biens (poisson, vin, ciment) insérés au hasard dans les préférences des villes existantes
+  for(const tw of G.towns||[])if(tw.pref)for(const g of CONSUMER)if(!tw.pref.includes(g))tw.pref.splice((Math.random()*(tw.pref.length+1))|0,0,g);
   if(!G.bal){for(const d of G.inds)if(!IND[d.type].in&&d.rate)d.rate=Math.max(IND[d.type].base,Math.min(IND[d.type].base*5,d.rate*.6));G.bal=1}
   setStart(...(G.st0||[7,7]));
   for(const L of G.links)if(L.bm==null)L.bm=G.month;
@@ -3344,7 +3388,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},DF,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},get ter(){return ter},DF,updNeeds,freshF,gNow,IND,CARGO,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
