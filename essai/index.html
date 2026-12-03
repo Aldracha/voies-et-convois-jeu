@@ -204,7 +204,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.2 essai'; // remplacé par build.py
+const VER_TXT='0.11.3 essai'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -794,7 +794,10 @@ const hasOut=(st,t)=>!!(OUT[t]&&OUT[t].has(st.id));
 function destOnLine(l,st,t){let h=Infinity,to=null;for(const id of l.stops){if(id===st.id)continue;const v=Hof(stById(id),t);if(v<h){h=v;to=id}}return{h,to}}
 // stock par origine : lots[t][gare d'origine] = {q, c} ; c = distance parcourue par unité, par « ligne:véhicule » (pour répartir la recette)
 function mergeC(c1,q1,c2,q2){const o={},Q=(q1+q2)||1;for(const k in c1)o[k]=c1[k]*q1/Q;for(const k in c2)o[k]=(o[k]||0)+c2[k]*q2/Q;return o}
-function addLot(st,t,o,q,c){st.lots=st.lots||{};const L=st.lots[t]||(st.lots[t]={});const tot=st.pool[t]||0,cap=st.wh&&t!=='pass'?WH_MAX:POOL_MAX;q=Math.min(q,cap-tot);if(q<=0)return;
+// capK (voyageurs) : plafond propre à une destination. Sans lui, une destination mal desservie remplissait les 500 places
+// de l'arrêt et les autres lignes partaient à vide (0.11.1, trouvé par le robot).
+function addLot(st,t,o,q,c,capK){st.lots=st.lots||{};const L=st.lots[t]||(st.lots[t]={});const tot=st.pool[t]||0,cap=st.wh&&t!=='pass'?WH_MAX:POOL_MAX;
+  q=capK?Math.min(q,capK-(L[o]?L[o].q:0)):Math.min(q,cap-tot);if(q<=0)return;
   const e=L[o];if(e){e.c=mergeC(e.c||{},e.q,c||{},q);e.q+=q}else L[o]={q,c:c||{}};st.pool[t]=tot+q}
 function takeLots(st,t,q,ok){const L=st.lots&&st.lots[t];if(!L)return[];const out=[];
   for(const k of Object.keys(L)){if(q<=0)break;const o=+k;if(!ok(o))continue;const e=L[k];const n=Math.min(Math.floor(e.q),q);if(n<=0)continue;e.q-=n;q-=n;out.push({o,q:n,c:e.c||{}});if(e.q<1e-6)delete L[k]}
@@ -1185,7 +1188,7 @@ function passGen(s,gen){const ds=[];
   for(const [D,h] of PH){if(D===s.id||!h.has(s.id))continue;const S=stById(D);if(!S)continue;const d=Math.hypot(S.x-s.x,S.y-s.y);
     ds.push([D,passAttr(S)/Math.pow(1+d/40,1.3)/(1+.25*(h.get(s.id)-1))])}
   if(!ds.length)return;ds.sort((a,b)=>b[1]-a[1]);const top=ds.slice(0,6),W=top.reduce((a,b)=>a+b[1],0)||1;
-  s.pd={};for(const [D,w] of top){addLot(s,'pass',s.id+'>'+D,gen*w/W);s.pd[D]=(s.pd[D]||0)+gen*w/W}}
+  s.pd={};for(const [D,w] of top){addLot(s,'pass',s.id+'>'+D,gen*w/W,undefined,Math.max(40,POOL_MAX*w/W));s.pd[D]=(s.pd[D]||0)+gen*w/W}}
 function passLoad(v,l,st){const L=st.lots&&st.lots.pass;if(!L)return 0;let free=capCls(v,'pass')-loadCls(v,'pass'),moved=0;const key=l.id+':'+v.id;
   const P=(l.pri&&l.pri[st.id])||{};if(P.pass===-1)return 0;
   // voyageurs que cette ligne rapproche de leur destination ; places partagées au prorata (aucune destination oubliée)
@@ -1204,7 +1207,7 @@ function passUnload(v,l,st){let moved=0;const key=l.id+':'+v.id;
     if(!D||st.id===D||best===Infinity){const o=stById(b.o)||fs,dist=o?Math.hypot(o.x-st.x,o.y-st.y):0,pay=Math.round(fastBonus(c)*b.q*CARGO.pass.r*dist*DF().rev*(evOn('crisis')?.7:1));
       earn(pay);payLines(c,pay);deliver(st,'pass',b.q);if(pay>0){floaters.push({x:st.x+.5,y:st.y,txt:'+'+fmt(pay),t:2,c:0});snd('coin',.35)}moved+=b.q;return false}
     // correspondance : on descend à l'arrêt de la ligne le plus proche de la destination
-    if(hh===best&&hh<hopsTo(b.from,D)){addLot(st,'pass',b.o+'>'+D,b.q,c);moved+=b.q;return false}
+    if(hh===best&&hh<hopsTo(b.from,D)){addLot(st,'pass',b.o+'>'+D,b.q,c,POOL_MAX);moved+=b.q;return false}
     return true});
   return moved}
 // ====================== ÉTAPES & TERRITOIRE ======================
@@ -2806,11 +2809,40 @@ function vehSVG(M){const c=M.col||(M.k==='pass'?'#c8553d':'#4a6b8a'),y=M.y,W2=72
     else g=`<path d="M4 15 Q4 11 10 11 L62 11 Q70 12 70 15 Q70 18 62 19 L10 19 Q4 19 4 15 Z" fill="#f4f6f8"/><path d="M28 15 L44 15 L36 27 Z" fill="#c8ced6"/><path d="M58 11 L66 3 L68 11 Z" fill="${c}"/><rect x="12" y="13" width="40" height="1.5" fill="${c}"/>${M.cap>=200?'<path d="M10 11 Q14 7 22 8 L22 11 Z" fill="#dfe4ea"/>':''}`}
   return`<svg class="vimg" viewBox="0 0 ${W2} ${H2}" width="${W2}" height="${H2}" aria-hidden="true">${g}</svg>`}
 // ====================== IA : JOUEUR ROBOT ======================
-// Le même robot sert au banc d'essai d'équilibrage (tests/bot.js, tools/banc_essai.py) et au mode spectateur.
-// Stratégie volontairement simple et « raisonnable » : relier des villes voisines (voyageurs), desservir les industries
-// vers un acheteur proche, ajouter des véhicules quand la marchandise s'accumule, explorer avec les concessions.
-// opt.eager (mode spectateur) : l'IA met de côté pour explorer au lieu de tout dépenser en chantiers,
-// sinon elle reste des décennies sur ses premières parcelles (une concession coûte cher).
+// Le même robot sert au banc d'essai d'équilibrage (tests/bot.js, tools/banc_essai.py), au mode spectateur
+// et pourra servir à la compagnie rivale. Ce n'est pas une IA qui apprend : ce sont des règles écrites à la main.
+//
+// 0.11.3 : le robot raisonne en rentabilité.
+//  • Chantiers : il dresse la liste des projets possibles (voyageurs entre deux villes, marchandise vers un acheteur,
+//    matière qui manque à une usine), pour chaque mode (route, rail, bateau) ; il estime le coût (tracé réel, gares,
+//    véhicules) et le bénéfice annuel (flux, capacité et vitesse des véhicules, tarifs, entretien), puis retient le
+//    meilleur sur 8 ans. Il peut emprunter pour un projet qui se rembourse vite.
+//  • Entretien et amélioration : quais en plus quand des véhicules attendent, revêtement ou voie plus rapide quand les
+//    véhicules sont bridés, élargissement des routes encombrées, évitement ou voie double quand un train bloque,
+//    wagons en plus, véhicules remplacés par un modèle nettement meilleur, rénovation des voies usées.
+// opt.eager (mode spectateur) : l'IA met de côté pour explorer au lieu de tout dépenser en chantiers.
+// opt.simple : ancien robot « au plus proche » (0.11.2), gardé pour comparaison au banc d'essai.
+
+// ---------- modèle économique (portée du jeu : utilise directement G, LR, LM, CONGA…) ----------
+const IA_YR=12*MONTH_SEC, IA_H=8;
+// correction mesurée au banc (recette réelle ÷ prévue, 4 cartes, 14 ans) : encombrement, pentes, attentes en gare, voyageurs partagés
+const IA_K={p:{road:.6,rail:1,sea:1},c:{road:.85,rail:.9,sea:1}}; // secondes réelles par an ; horizon de rentabilité (ans)
+const iaSpd=(M,vmax)=>effS(Math.min(M.s,vmax||M.s))/12; // cases parcourues par seconde
+const iaNw=M=>M.m==='rail'?Math.min(3,M.mw):0; // wagons à l'achat
+const iaPrice=M=>M.p+iaNw(M)*(M.wp||0), iaRun=M=>(M.run+iaNw(M)*(M.wr||0))*DF().run;
+const iaPer=M=>M.m==='rail'?wcM(M)*iaNw(M):capM(M);
+// meilleur nombre de véhicules et bénéfice annuel d'une liaison
+function iaPlan(M,len,unit,fAB,fBA,vmax,nmax){
+  const trips=IA_YR/(2*len/iaSpd(M,vmax)+8),cap1=iaPer(M)*trips,R=[];
+  for(let n=1;n<=nmax;n++){const moved=Math.min(fAB,n*cap1*.8)+Math.min(fBA,n*cap1*.8),rev=moved*unit;R.push({n,rev,profit:rev-n*iaRun(M),cap1,price:n*iaPrice(M)})}
+  return R}
+const iaCoast=(x,y,r)=>{for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const a=x+i,b=y+j;if(a>=0&&b>=0&&a<W&&b<H&&ter[idx(a,b)]===3)return true}return false};
+const iaBest=(m,k)=>VEH.filter(M=>M.m===m&&M.k===k&&M.y<=ery()&&(!M.elec||m!=='rail')).sort((a,b)=>b.y-a.y)[0];
+const iaLinksOf=l=>{const R=LR[l.id];return R&&R.links?R.links.map(i=>LM.get(i)).filter(Boolean):[]};
+const iaLineInc=l=>{const age=G.month-(l.born??0);return age>=14?(l.ply||0):(l.py||0)*12/Math.max(1,G.month%12||12)};
+const iaLineRun=l=>G.vehs.filter(v=>v.line===l.id).reduce((a,v)=>a+runOf(v),0)*DF().run;
+const iaMid=L=>{const p=L.path||[],a=p[0],b=p[p.length-1];return a&&b?[{x:a[0],y:a[1]},{x:b[0],y:b[1]}]:[null,null]};
+
 function mkBot(hook, opt = {}){
   let saving = -1, idle = 0; // idle : trimestres d'affilée sans chantier possible → on économise pour une concession
   const V = window.__vc;
@@ -2828,7 +2860,7 @@ function mkBot(hook, opt = {}){
     for (let k = 1; k <= r; k++) for (const [dx, dy] of [[k + 1, 0], [-k, 0], [0, k + 1], [0, -k], [k + 1, 1], [-k, 1], [1, k + 1], [1, -k]]) {
       const n = G().stations.length; V.doBuildStation(d.x + dx, d.y + dy, kind); if (G().stations.length > n) { const s = G().stations[n]; if (s.ci.includes(d.id)) return s; } } return null; };
   const near = (x, y, kind, r) => G().stations.find(s => s.kind === kind && Math.max(Math.abs(s.x - x), Math.abs(s.y - y)) <= r);
-  const link = (A, B, m) => { const p = V.findPath(A, B, m); if (!p) return false; const b = V.build(); b.a = A; b.b = B; b.mode = m; b.lvl = 1; b.eco = p; b.dir = null; b.route = 'eco'; b.over = false; b.eng = false;
+  const link = (A, B, m, lvl = 1) => { if (m === 'sea') return !!legBetween(A.id, B.id, 'sea'); const p = V.findPath(A, B, m); if (!p) return false; const b = V.build(); b.a = A; b.b = B; b.mode = m; b.lvl = lvl; b.eco = p; b.dir = null; b.route = 'eco'; b.over = false; b.eng = false;
     V.buildPathOf(); if (!G().sb && G().money - b.cost < 30000) return false; V.ACT.blink(); return true; };
   const mkLine = (stops, m) => { V.draft = { stops: stops.map(s => s.id), mode: m }; V.createLine(); const l = G().lines[G().lines.length - 1]; l.auto = 1; return V.LR()[l.id]?.ok ? l : null; };
   const linked = (A, B) => G().lines.some(l => l.stops.includes(A.id) && l.stops.includes(B.id));
@@ -2875,40 +2907,148 @@ function mkBot(hook, opt = {}){
     for (const l of G().lines) { const vs = G().vehs.filter(v => v.line === l.id); if (!vs.length) continue; const M = VMm(vs[0].model);
       const cap = M.m === 'rail' ? (M.wc || 0) * 3 : M.cap; let waiting = 0;
       for (const id of l.stops) { const s = G().stations.find(x => x.id === id); if (!s) continue; for (const t in s.pool) { if (M.k === 'pass' ? t === 'pass' : (t !== 'pass' && V.CLS_OF[t] === vs[0].body)) waiting = Math.max(waiting, s.pool[t]); } }
-      if (waiting > cap * 2.5 && vs.length < 8 && G().money > M.p * 2 + 50000 && !(idle > 0 && saving >= 0)) V.buyVeh(l.id, M.id, vs[0].body);
+      if (opt.simple && waiting > cap * 2.5 && vs.length < 8 && G().money > M.p * 2 + 50000 && !(idle > 0 && saving >= 0)) V.buyVeh(l.id, M.id, vs[0].body);
       const cost = vs.reduce((a, v) => a + M.run, 0); if (G().month - (l.born ?? 0) > 24 && (l.ply || 0) < cost * .5 && vs.length > 1) V.sellVeh(vs[vs.length - 1].id); }
+    if (!(idle > 0 && saving >= 0)) improve();
   }
   function explore() { const buy = G().tokens < 1;
     if (opt.eager) { const c = buy ? V.buyCost() : V.parcelCost(); if (G().money < c + 40000) { if (idle > 0 && saving < 0) saving = G().month; return; } saving = -1; }
     else if (buy && G().money < V.buyCost() * 2.5) return; let bp = -1, bv = -1; for (let p = 0; p < 256; p++) { if (G().par[p] || !V.parcelAdj(p)) continue;
       const x0 = (p % 16) * 32, y0 = ((p / 16) | 0) * 32, v = G().towns.filter(t => t.x >= x0 && t.x < x0 + 32 && t.y >= y0 && t.y < y0 + 32).reduce((a, t) => a + t.pop, 0) + G().inds.filter(d => d.x >= x0 && d.x < x0 + 32 && d.y >= y0 && d.y < y0 + 32).length * 400;
       if (v > bv) { bv = v; bp = p; } } if (bp >= 0) V.unlockParcel(bp, buy); }
+
+  // ================= 0.11.3 : chantiers choisis par rentabilité =================
+  const reserve = () => 30000 + G().vehs.reduce((a, v) => a + runOf(v), 0) / 4;   // trois mois de frais de roulement
+  const townOf = st => st && st.ct.length ? G().towns[st.ct[0]] : null;
+  // villes déjà desservies depuis la ville a (pour partager ses voyageurs entre destinations)
+  const destsOf = a => { const S = new Set(); for (const l of G().lines) { const sts = l.stops.map(id => V.G.stations.find(x => x.id === id)).filter(Boolean);
+      if (!sts.some(s => s.ct.includes(a.id))) continue; for (const s of sts) for (const t of s.ct) if (t !== a.id) S.add(t); } return S; };
+  const pairLinked = (a, b) => G().lines.some(l => { const sts = l.stops.map(id => V.G.stations.find(x => x.id === id)).filter(Boolean); return sts.some(s => s.ct.includes(a.id)) && sts.some(s => s.ct.includes(b.id)); });
+  function candidates() {
+    const C = [], y = V.ery(), T = G().towns.filter(vis).sort((a, b) => b.pop - a.pop).slice(0, 16);
+    const modes = (k, from, to) => { const ms = ['road']; if (iaBest('rail', k) && G().money + 300000 > 150000) ms.push('rail');
+      if (iaBest('sea', k) && iaCoast(from.x, from.y, 3) && iaCoast(to.x, to.y, 3)) ms.push('sea'); return ms; };
+    // voyageurs : deux villes pas encore reliées
+    for (const a of T) for (const b of T) { if (a.id >= b.id) continue; const d = d2(a, b); if (d < 7 || d > 90 || pairLinked(a, b)) continue;
+      const gw = (x, t) => t.pop / Math.pow(1 + d2(x, t) / 40, 1.3), part = (x, t) => { const D = [...destsOf(x)].map(i => G().towns[i]).filter(Boolean); if (!D.length) return 1;
+        const w = gw(x, t); return .3 * w / (w + D.reduce((s, u) => s + gw(x, u), 0)); };
+      const fAB = a.pop * 1.25 * part(a, b), fBA = b.pop * 1.25 * part(b, a);
+      for (const m of modes('pass', a, b)) C.push({ k: 'p', key: 'p' + a.id + '-' + b.id + m, m, M: iaBest(m, 'pass'), cls: 'pass', from: a, to: b, d, fAB, fBA, unit: V.CARGO.pass.r * d * DF().rev,
+        label: `Voyageurs ${a.name} – ${b.name}` }); }
+    // marchandises : producteur pas encore desservi → acheteur ; matière qui manque à une usine (bonus : elle débloque sa production)
+    const srv = new Set(); for (const l of G().lines) if (G().vehs.some(v => v.line === l.id)) for (const id of l.stops) srv.add(id);
+    const served = (d, out) => G().stations.some(s => srv.has(s.id) && s.ci.includes(d.id) && G().lines.some(l => l.stops.includes(s.id) && G().vehs.some(v => v.line === l.id && (v.body === V.CLS_OF[out] || (v.wg || []).includes(V.CLS_OF[out])))
+        && l.stops.some(id => id !== s.id && V.Hof(G().stations.find(x => x.id === id), out) < Infinity)));
+    const missing = new Map(); for (const e of G().inds.filter(e => e.on && !e.closed && vis(e) && (V.IND[e.type].in || []).length > 1)) { const ins = V.IND[e.type].in;
+      if (ins.some(t => (e.stock[t] || 0) > 0)) for (const t of ins) if (!(e.stock[t] > 0)) missing.set(e.id + t, 1); }
+    for (const d of G().inds.filter(d => d.on && !d.closed && vis(d) && (d.prod > 0 || !V.IND[d.type].in))) { const out = V.IND[d.type].out; if (!out || V.cargoYear(out) > y) continue;
+      const F = Math.max(d.prod || 0, V.IND[d.type].base || 12) * 12, sv = served(d, out);
+      const dests = [...G().inds.filter(e => e.on && !e.closed && vis(e) && (V.IND[e.type].in || []).includes(out)).map(e => ({ x: e.x, y: e.y, k: 'ind', d: e, name: e.name, bonus: missing.has(e.id + out) ? 1.6 : 1.25 })),
+        ...G().towns.filter(t => vis(t) && t.needs.includes(out)).map(t => ({ x: t.x, y: t.y, k: 'town', t, name: t.name, bonus: 1 }))];
+      for (const e of dests) { if (sv && e.bonus < 1.6) continue; const dd = d2(d, e); if (dd < 5 || dd > 80) continue;
+        const need = e.k === 'town' ? Math.max(1, Math.round(e.t.pop * (NEED_Y[out] || .1))) : Infinity, f = Math.min(F, need) + Math.max(0, F - need) * .25;
+        for (const m of modes('cargo', d, e)) C.push({ k: 'c', key: 'c' + d.id + '-' + e.x + ',' + e.y + m, m, M: iaBest(m, 'cargo'), cls: V.CLS_OF[out], out, from: d, to: e, d: dd, fAB: f * e.bonus, fBA: 0,
+          unit: V.CARGO[out].r * dd * DF().rev, label: `${V.CARGO[out].i} ${V.CARGO[out].n} : ${d.name} → ${e.name}` }); } }
+    return C.filter(c => c.M && !bad(c.key));
+  }
+  // coût de construction : estimation rapide, puis tracé réel pour les meilleurs candidats
+  const LVL = { road: 1, rail: 1, sea: 0 };
+  function costOf(c, exact) { const st = c.m === 'road' ? 2 * 6000 : c.m === 'rail' ? 2 * 15000 : 2 * 20000;
+    if (c.m === 'sea') return st; // la voie d'eau est vérifiée à la pose des ports (legBetween)
+    const lv = LV(c.m)[c.lvl || 1]; if (!exact) return st + c.d * 1.25 * lv.c * 1.5;
+    const p = findPath({ x: c.from.x, y: c.from.y }, { x: c.to.x, y: c.to.y }, c.m); if (!p) return Infinity; c.len = p.length; return st + pathCost(p, c.m, c.lvl || 1); }
+  // meilleur nombre de véhicules (et niveau de voie pour le rail) dans la limite du budget disponible
+  function evalC(c, exact, avail = Infinity) {
+    const len = c.len || c.d * (c.m === 'sea' ? 1.6 : 1.25), nmax = c.m === 'rail' ? 3 : c.m === 'sea' ? 3 : Math.max(2, Math.min(10, Math.floor(len / 3)));
+    let best = null; const base = {};
+    for (const P of iaPlan(c.M, len, c.unit * IA_K[c.k][c.m], c.fAB, c.fBA, LV(c.m)[1]?.v, nmax)) { const lvl = c.m === 'rail' ? Math.min(3, P.n) : 1;
+      if (!(lvl in base)) { c.lvl = lvl; base[lvl] = costOf(c, exact); }
+      const capex = base[lvl] + P.price, profit = P.profit - (c.m === 'rail' ? len * LV('rail')[lvl].m : c.m === 'road' ? len * LV('road')[1].m : 900), score = profit * IA_H - capex;
+      if (capex <= avail && (!best || score > best.score)) best = { n: P.n, lvl, build: base[lvl], capex, profit, score }; }
+    if (!best) { c.score = -Infinity; c.profit = 0; c.capex = Infinity; return c; }
+    Object.assign(c, best); return c; }
+  // emprunt : seulement pour un projet remboursé en moins de 3 ans, dans la limite de 2 ans de recettes
+  const loanRoom = () => { if (opt.simple) return 0; const net = (G().fin.lInc || 0) - (G().fin.lExp || 0); if (G().month > 24 && net <= 0) return 0;
+    return Math.max(0, Math.max(150000, net) - G().loan); };
+  function fund(c) { const need = c.capex + reserve() - G().money; if (need <= 0) return true; if (c.profit * 2 < c.capex || need > loanRoom()) return false;
+    while (G().money < c.capex + reserve()) V.ACT.borrow(); return true; }
+  function project() { const avail = G().money - reserve(), room = loanRoom();
+    // l'emprunt n'est envisagé que pour un projet remboursé en 2 ans : on évalue d'abord sans, puis avec
+    const C = candidates().map(c => { evalC(c, false, avail); if (room > 0) { const d = Object.assign({}, c); evalC(d, false, avail + room); if (d.profit * 2 >= d.capex && d.score > c.score) return d; } return c; })
+      .filter(c => c.profit > 0 && isFinite(c.score)).sort((a, b) => b.score - a.score).slice(0, 5);
+    for (const c of C) evalC(c, true, c.capex > avail ? avail + room : avail); C.sort((a, b) => b.score - a.score);
+    for (const c of C) { if (c.score <= 0 || !isFinite(c.capex)) continue; if (!fund(c)) continue; if (execute(c)) return true; }
+    return false; }
+  function execute(c) { const m = c.m, k = c.key;
+    const A = c.k === 'c' ? stFor(c.from, m) : (near(c.from.x, c.from.y, m, 4) || stAt(c.from.x, c.from.y, m));
+    const B = c.k === 'c' && c.to.k === 'ind' ? stFor(c.to.d, m) : (near(c.to.x, c.to.y, m, 4) || stAt(c.to.x, c.to.y, m));
+    if (!A || !B || A === B) return fail(k); if (c.k === 'c' && !A.ci.includes(c.from.id)) return fail(k);
+    if (!link(A, B, m, c.lvl || 1)) return fail(k);
+    const l = G().lines.find(l => l.mode === m && l.stops.length === 2 && l.stops.includes(A.id) && l.stops.includes(B.id)) || mkLine([A, B], m); if (!l) return fail(k);
+    const n0 = G().vehs.length; for (let i = 0; i < Math.min(c.n, 4); i++) V.buyVeh(l.id, c.M.id, c.cls === 'pass' ? undefined : c.cls); if (G().vehs.length === n0) return fail(k);
+    l._pp = Math.round(c.profit); l._pn = c.n; l._k = c.k; stats.mode[m] = (stats.mode[m] || 0) + 1;
+    note(`${m === 'rail' ? '🛤️' : m === 'sea' ? '⚓' : '🛣️'} ${c.label} (≈ ${Math.round(c.profit / 1000)} k€/an)`, A, B); fail(k); return true; }
+
+  // ================= 0.11.3 : entretien et amélioration des lignes =================
+  function improve() { if (opt.simple) return; let budget = G().money - reserve(), done = 0; const did = (txt, a, b) => { done++; note(txt, a, b); };
+    const spend = c => { if (c > budget) return false; budget -= c; return true; };
+    const lines = G().lines.map(l => ({ l, vs: G().vehs.filter(v => v.line === l.id), inc: iaLineInc(l), run: iaLineRun(l) })).filter(o => o.vs.length).sort((a, b) => (b.inc - b.run) - (a.inc - a.run));
+    for (const o of lines) { if (done >= 2) break; const { l, vs } = o, M = VMm(vs[0].model), prof = o.inc - o.run, Ls = iaLinksOf(l);
+      // quais : des véhicules attendent une place
+      for (const id of l.stops) { const s = G().stations.find(x => x.id === id); if (!s || (s.ext || 0) >= 2 || !(QW.get(id) >= 1)) continue;
+        const c = SK[s.kind].ext[s.ext || 0]; if (prof > c / 3 && spend(c)) { upgradeStation(s.id, 'ext'); did(`🅿️ ${s.name} agrandie (${SK[s.kind].extN[(s.ext || 1) - 1]})`, s, s); } }
+      if (prof <= 0) continue;
+      // véhicule bridé par la voie : revêtement ou voie plus rapide
+      const need = Math.min(M.s, iaBest(M.m, M.k)?.s || M.s);
+      for (const L of Ls) { if (L.mode === 'sea') continue; const Lv = LV(L.mode), cur = L.lvl || 1; if (Lv[cur].v >= need) continue;
+        let to = 0; for (let i = cur + 1; i <= bestLvl(L.mode); i++) { if (L.mode === 'road' && widthOf(L) < (Lv[i].minW || 1)) break; to = i; if (Lv[i].v >= need) break; }
+        if (!to) continue; const c = upgCost(L, to); if (c > 0 && c < prof * 2.5 && spend(c)) { upgradeLink(L.id, to); const [a, b] = iaMid(L); did(`⬆️ ${Lv[to].n} sur la ligne ${l.name}`, a, b); break; } }
+      // il faut plus de capacité ?
+      const cap = M.m === 'rail' ? wcM(M) * (vs[0].wg || []).length : capM(M); let waiting = 0;
+      for (const id of l.stops) { const s = G().stations.find(x => x.id === id); if (!s) continue; for (const t in s.pool) if (M.k === 'pass' ? t === 'pass' : (t !== 'pass' && (V.CLS_OF[t] === vs[0].body || (vs[0].wg || []).includes(V.CLS_OF[t])))) waiting = Math.max(waiting, s.pool[t]); }
+      if (waiting <= cap * 2) continue;
+      if (M.m === 'rail') { const v = vs.find(v => (v.wg || []).length < M.mw); if (v && spend(M.wp)) { setWag(v.id, 1); continue; }
+        const bl = blockingLink(l); if (bl) { const to = Math.min(3, bestLvl('rail')), c = upgCost(bl, (bl.lvl || 1) + 1 > to ? to : (bl.lvl || 1) + 1);
+          if (c < prof * 3 && spend(c)) { upgradeLink(bl.id, Math.min(to, (bl.lvl || 1) + 1)); const [a, b] = iaMid(bl); did(`🛤️ ${RAILL[bl.lvl].n} : plus de trains sur ${l.name}`, a, b); } continue; } }
+      if (M.m === 'road') { const jam = Ls.filter(L => L.mode === 'road' && (CONGA.get(L.id) ?? 1) < .75).sort((a, b) => (CONGA.get(a.id) ?? 1) - (CONGA.get(b.id) ?? 1))[0];
+        if (jam && nextWidth(jam)?.ok) { const c = widenCost(jam); if (c < prof * 2.5 && spend(c)) { widenLink(jam.id); const [a, b] = iaMid(jam); did(`↔️ ${WID[widthOf(jam)].n} sur la ligne ${l.name}`, a, b); continue; } } }
+      const lim = M.m === 'rail' ? 6 : M.m === 'sea' ? 6 : 12; if (vs.length < lim && o.inc / vs.length > iaRun(M) * 1.6 && spend(iaPrice(M))) V.buyVeh(l.id, M.id, vs[0].body); }
+    // modèle nettement meilleur (≥ 30 % plus rapide ou plus capacitaire) : on remplace un véhicule par passage sur les lignes rentables
+    for (const o of lines) { const M = VMm(o.vs[0].model), N = newestModel(M); if (N === M || o.inc - o.run <= 0) continue;
+      if (N.s < M.s * 1.3 && iaPer(N) < iaPer(M) * 1.3) continue; const v = o.vs.slice().sort((a, b) => a.born - b.born)[0];
+      if (v.model !== N.id && budget > iaPrice(N) * 1.5) { budget -= iaPrice(N); if (replaceVeh(v.id, true) && !o.l._up) { o.l._up = 1; note(`🔄 ${N.n} sur la ligne ${o.l.name}`); } } }
+    // emprunt : on rembourse dès qu'on est à l'aise
+    while (G().loan > 0 && G().money > 400000) V.ACT.repay();
+  }
   function sim(months, steps) { for (let m = 0; m < months; m++) { for (let k = 0; k < steps; k++) { V.computeTraffic(); for (const v of G().vehs) V.updVeh(v, 20 / steps); }
       V.monthly(); V.checkGoals(); if (V.scenCheckSilent) V.scenCheckSilent(); if (G().over) return false; } return true; }
   // un mois de jeu en mode spectateur : un projet tous les 3 mois, exploration tous les 6, gestion tous les 2
   function turn(){ const mo = G().month; let did = false;
     if (mo % 6 === 0 || saving >= 0) explore();
     const save = idle > 0 && saving >= 0 && mo - saving < 36 && [...Array(256).keys()].some(p => !G().par[p] && V.parcelAdj(p));
-    if (mo % 3 === 0 && !save) { did = inputProject(); const k = (mo / 3) % 2; if (!did) did = (k ? passProject() : cargoProject()) || (k ? cargoProject() : passProject()); idle = did ? 0 : idle + 1; if (did) saving = -1; }
+    if (mo % 3 === 0 && !save) { if (opt.simple) { did = inputProject(); const k = (mo / 3) % 2; if (!did) did = (k ? passProject() : cargoProject()) || (k ? cargoProject() : passProject()); } else did = project(); idle = did ? 0 : idle + 1; if (did) saving = -1; }
     if (mo % 2 === 0) manage(); return did; }
   // une partie complète : renvoie l'évolution année par année
-  function run(years, opt = {}) {
-    const rows = [], goals = []; let lastGoal = G().goal; const steps = opt.steps || 80;
+  function run(years, ropt = {}) {
+    const rows = [], goals = []; let lastGoal = G().goal; const steps = ropt.steps || 80;
     for (let y = 0; y < years; y++) {
       for (let half = 0; half < 2; half++) {
-        explore(); let n = inputProject() ? 1 : 0; for (let i = 0; i < 3 && n < (opt.build || 2); i++) { if ((i % 2 ? passProject() : cargoProject()) || (i % 2 ? cargoProject() : passProject())) n++; }
+        explore(); let n = 0; if (opt.simple) { n = inputProject() ? 1 : 0; for (let i = 0; i < 3 && n < (ropt.build || 2); i++) { if ((i % 2 ? passProject() : cargoProject()) || (i % 2 ? cargoProject() : passProject())) n++; } }
+        else for (let i = 0; i < (ropt.build || 2); i++) if (project()) n++;
         manage(); if (!sim(6, steps)) { rows.push({ y: year(), over: 1 }); return { rows, goals, built: stats.built }; }
         while (lastGoal < G().goal) { goals.push([lastGoal, year()]); lastGoal++; }
-        if (opt.stop && opt.stop()) break;
+        if (ropt.stop && ropt.stop()) break;
       }
       const byMode = {}; for (const l of G().lines) { const vs = G().vehs.filter(v => v.line === l.id); const cost = vs.reduce((a, v) => a + VMm(v.model).run, 0); const b = byMode[l.mode] || (byMode[l.mode] = { n: 0, veh: 0, inc: 0, cost: 0 }); b.n++; b.veh += vs.length; b.inc += l.ply || 0; b.cost += cost; }
       rows.push({ y: year(), money: Math.round(G().money - G().loan), inc: Math.round(G().fin.lInc), exp: Math.round(G().fin.lExp), goal: G().goal, tokens: G().tokens, lines: G().lines.length, veh: G().vehs.length,
-        pop: Math.max(...G().towns.filter(vis).map(t => t.pop)), pass: G().del.pass || 0, byMode });
-      if (opt.stop && opt.stop()) break;
+        pop: Math.max(...G().towns.filter(vis).map(t => t.pop)), pass: G().del.pass || 0, loan: G().loan, byMode });
+      if (ropt.stop && ropt.stop()) break;
     }
     return { rows, goals, built: stats.built };
   };
-  return { run, turn, manage, stats };
+  const dbg = () => { const C = candidates().map(c => evalC(c, false, G().money - reserve())).sort((a, b) => b.score - a.score).slice(0, 6); for (const c of C) evalC(c, true, G().money - reserve());
+    return C.map(c => ({ l: c.label, m: c.m, n: c.n, d: Math.round(c.d), len: c.len, capex: Math.round(c.capex), profit: Math.round(c.profit), score: Math.round(c.score) })); };
+  return { run, turn, manage, stats, dbg };
 }
 // ====================== MODE SPECTATEUR : L'IA JOUE TOUTE SEULE ======================
 // Une partie neuve où le robot (14j-ia.js) prend une décision chaque mois de jeu, à la vitesse choisie par le joueur.
@@ -3058,7 +3198,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
