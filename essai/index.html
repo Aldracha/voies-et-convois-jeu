@@ -204,7 +204,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.3 essai'; // remplacé par build.py
+const VER_TXT='0.11.4 essai'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -271,11 +271,14 @@ const VEH=[
   {id:'felec',n:'Locomotive électrique fret',m:'rail',k:'cargo',y:1975,s:120,p:150000,run:22100,wc:45,mw:12,wp:16000,wr:3000,col:'#2a8a5a',elec:1},
   {id:'gab',n:'Gabare',m:'sea',k:'cargo',y:1850,cap:40,s:8,p:9000,run:1500},
   {id:'vapf',n:'Vapeur à passagers',m:'sea',k:'pass',y:1850,cap:50,s:12,p:22000,run:3500},
-  {id:'cabo',n:'Caboteur à vapeur',m:'sea',k:'cargo',y:1875,cap:90,s:14,p:38000,run:5500},
-  {id:'paq',n:'Paquebot côtier',m:'sea',k:'pass',y:1905,cap:180,s:22,p:120000,run:14000},
-  {id:'cargo',n:'Cargo diesel',m:'sea',k:'cargo',y:1935,cap:200,s:22,p:110000,run:12000},
+  {id:'cabo',n:'Caboteur à vapeur',m:'sea',k:'cargo',y:1875,cap:90,s:14,p:38000,run:5500,big:1},
+  {id:'pen',n:'Péniche automotrice',m:'sea',k:'cargo',y:1905,cap:110,s:12,p:30000,run:4000},
+  {id:'vedf',n:'Vedette fluviale',m:'sea',k:'pass',y:1925,cap:80,s:20,p:48000,run:6000},
+  {id:'paq',n:'Paquebot côtier',m:'sea',k:'pass',y:1905,cap:180,s:22,p:120000,run:14000,big:1},
+  {id:'cargo',n:'Cargo diesel',m:'sea',k:'cargo',y:1935,cap:200,s:22,p:110000,run:12000,big:1},
+  {id:'autf',n:'Automoteur fluvial',m:'sea',k:'cargo',y:1955,cap:180,s:18,p:85000,run:9000},
   {id:'hydro',n:'Hydroglisseur',m:'sea',k:'pass',y:1962,cap:120,s:45,p:200000,run:20000},
-  {id:'pcont',n:'Porte-conteneurs',m:'sea',k:'cargo',y:1968,cap:500,s:30,p:300000,run:30000},
+  {id:'pcont',n:'Porte-conteneurs',m:'sea',k:'cargo',y:1968,cap:500,s:30,p:300000,run:30000,big:1},
   {id:'bip',n:'Biplan postal',m:'air',k:'pass',y:1920,cap:6,s:150,p:60000,run:12000},
   {id:'dc3',n:'Bimoteur de ligne',m:'air',k:'pass',y:1936,cap:28,s:280,p:180000,run:30000},
   {id:'acargo',n:'Avion cargo',m:'air',k:'cargo',y:1950,cap:20,s:300,p:220000,run:40000},
@@ -888,6 +891,14 @@ function waterPath(A,B){const key=A.id+'>'+B.id;if(WPC.has(key))return WPC.get(k
         const v=idx(x,y),nd=gu+(dx&&dy?1.414:1);if(nd<(g.get(v)??1e9)){g.set(v,nd);from.set(v,u);hpush(h,[nd+hx(v),v])}}}
     if(end>=0){const p=[];let c=end;while(c!==undefined){p.push([c%W,(c/W)|0]);c=from.get(c)}p.reverse();res=[[A.x,A.y],...p,[B.x,B.y]]}}
   if(res)WPC.set(key,res);return res}
+// rivière étroite : case d'eau avec au plus 4 cases d'eau dans son carré 3×3 (cours d'eau d'une case de large).
+// Les gros navires (big) n'y passent pas ; l'encombrement y commence dès un bateau par tronçon (computeTraffic).
+const wetN=(x,y)=>{let n=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const a=x+i,b=y+j;if(a>=0&&b>=0&&a<W&&b<H&&ter[idx(a,b)]===3)n++}return n};
+const narrowAt=(x,y)=>ter[idx(x,y)]===3&&wetN(x,y)<=4;
+// la ligne (ou le trajet) emprunte-t-elle une rivière étroite ? (les cases des ports aux deux bouts ne comptent pas)
+function lineNarrow(l){const R=LR[l.id];if(!R||!R.legs||l.mode!=='sea')return false;if(R._nar!==undefined)return R._nar;
+  R._nar=R.legs.some(lg=>lg.pts.slice(2,-2).some(p=>narrowAt(Math.floor(p[0]),Math.floor(p[1]))));return R._nar}
+const fitsLine=(M,l)=>!(M.big&&M.m==='sea'&&l&&lineNarrow(l));
 // pourquoi deux ports ne sont pas reliés : étendue d'eau du port A (cases) et ports qu'elle touche
 function waterBody(A){const seen=new Set(),q=[];for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if(wetNav(A.x+i,A.y+j)){const k=idx(A.x+i,A.y+j);seen.add(k);q.push(k)}
   while(q.length&&seen.size<60000){const u=q.pop(),ux=u%W,uy=(u/W)|0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const x=ux+dx,y=uy+dy;if(!wetNav(x,y))continue;
@@ -1395,7 +1406,7 @@ function updVeh(v,dt){
     if(!v.bd&&ageOf(v)>lifeOf(v)&&Math.random()<Math.min(.4,(ageOf(v)-lifeOf(v))*.04)){v.bd=1;v.wait=10;floaters.push({x:R.legs[v.leg].pts[0][0],y:R.legs[v.leg].pts[0][1]-.5,txt:'🔧 Panne',t:1.6,c:1});return}
     v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg]);{const c=capOf(v);if(c>0){l.fs=(l.fs||0)+load(v)/c;l.fn=(l.fn||0)+1}}if(M.m==='rail'&&speed<=2)snd('whistle',9)}return}
   const lg=legOf(v,R);let k=v.k||0;while(k<lg.segL.length-1&&lg.cum[k+1]<=v.d)k++;v.k=k;
-  const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
+  const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'||M.m==='sea'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
   v.d+=effS(Math.min(M.s,lim))*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))/12*dt;
   if(v.d>=lg.len){v.leg=(v.leg+1)%R.legs.length;v.d=0;v.k=0;v.st='load';setLg(v,null);const st=stById(lg.to);if(st){if(quaiTake(st))arrive(v,l,st);else{v.qw=st.id;v.wait=.3}}}
 }
@@ -1426,9 +1437,17 @@ let OCC=new Map(),QW=new Map();
 function quaiTake(st){const n=OCC.get(st.id)||0;if(n>=quaiCap(st))return false;OCC.set(st.id,n+1);return true}
 function countQuais(){OCC=new Map();QW=new Map();for(const v of G.vehs){if(v.st!=='load')continue;const R=LR[v.line];if(!R||!R.ok||!R.legs.length)continue;
   if(v.qw){QW.set(v.qw,(QW.get(v.qw)||0)+1);continue}const id=R.legs[v.leg%R.legs.length].from;OCC.set(id,(OCC.get(id)||0)+1)}}
+// bateaux qui se croisent dans un carré de 3×3 cases sans ralentir : 1 en rivière étroite, 2 en rivière large, 4 en mer ou sur un lac
+const WCM=new Map();
+function WCAP(c){let v=WCM.get(c);if(v!==undefined)return v;const x0=(c%W)*3,y0=((c/W)|0)*3;let n=0;
+  for(let j=0;j<3;j++)for(let i=0;i<3;i++){const x=x0+i,y=y0+j;if(x<W&&y<H&&ter[idx(x,y)]===3)n++}v=n<=4?1:n<=7?2:4;WCM.set(c,v);return v}
+// index du point du tracé à la distance d (recherche dichotomique dans cum)
+function ptAt(lg,d){let a=0,b=lg.cum.length-1;while(a<b){const m=(a+b+1)>>1;if(lg.cum[m]<=d)a=m;else b=m-1}return a}
 function computeTraffic(){countQuais();
   const cnt=new Map(),cc=new Map();
-  for(const v of G.vehs){if(v.st!=='run')continue;const R=LR[v.line];if(!R||!R.ok)continue;const lg=legOf(v,R);if(!lg||!lg.segL.length)continue;
+  for(const v of G.vehs){if(v.st!=='run')continue;const R=LR[v.line];if(!R||!R.ok)continue;const lg=legOf(v,R);if(!lg)continue;
+    // bateaux : comptés par carré de 3×3 cases d'eau (voir WCAP)
+    if(!lg.segL.length){if(VM[v.model].m==='sea'){const p=lg.pts[Math.min(lg.pts.length-1,Math.max(0,ptAt(lg,v.d)))],x=Math.floor(p[0]/3),y=Math.floor(p[1]/3),key='w'+(y*W+x);cc.set(key,(cc.get(key)||0)+1);setCk(v,key)}continue}
     const k=Math.min(v.k||0,lg.segL.length-1),id=lg.segL[k];cnt.set(id,(cnt.get(id)||0)+1);
     const L=LM.get(id);if(L&&L.mode==='road'){const p=lg.pts[k],i=tilePos(L).get(Math.floor(p[1])*W+Math.floor(p[0]));
       if(i!==undefined){const key=id+':'+((i/CELL)|0);cc.set(key,(cc.get(key)||0)+1);setCk(v,key)}else setCk(v,null)}else setCk(v,null)}
@@ -1436,7 +1455,8 @@ function computeTraffic(){countQuais();
   if(G.riv&&G.riv.lines.length){rivPaths();for(const rv of rivVehs()){const id=rv.r.tl&&rv.r.tl[rv.k];if(!id)continue;const L=LM.get(id);if(!L)continue;cnt.set(id,(cnt.get(id)||0)+1);
     const i=tilePos(L).get(Math.floor(rv.y)*W+Math.floor(rv.x));if(i!==undefined){const key=id+':'+((i/CELL)|0);cc.set(key,(cc.get(key)||0)+1)}}}
   TRAF=cnt;CONG=new Map();CELLF=new Map();const sum=new Map();
-  for(const [key,n] of cc){const [id,c]=key.split(':').map(Number),L=LM.get(id);if(!L)continue;const cap=cellCap(L,c);
+  for(const [key,n] of cc){if(key[0]==='w'){const cap=WCAP(+key.slice(1)),f=n<=cap+.5?1:Math.max(.25,(cap+.5)/n);CELLF.set(key,f);continue}
+    const [id,c]=key.split(':').map(Number),L=LM.get(id);if(!L)continue;const cap=cellCap(L,c);
     // tolérance d'un demi-véhicule : deux charrettes qui se suivent ne font pas un bouchon
     const f=n<=cap+.5?1:Math.max(.25,(cap+.5)/n);CELLF.set(key,f);if(f<1)sum.set(id,(sum.get(id)||0)+(1-f))}
   for(const L of G.links){let f;
@@ -1522,6 +1542,7 @@ function createLine(){
 let lastCls='couvert';
 function buyVeh(lineId,model,cls){
   const l=lineById(lineId),M=VM[model];if(!l||!M)return;
+  if(!fitsLine(M,l)){toast(`🚢 ${M.n} : trop grand pour ce trajet, qui passe par une rivière étroite. Prenez un bateau de rivière (gabare, péniche, vapeur à passagers…).`,true);return}
   if(M.m==='rail'&&LR[l.id]?.ok){const bl=blockingLink(l);if(bl){toast(`⛔ ${RAILL[bl.lvl||1].n} entre ${nodeName(bl.a)} et ${nodeName(bl.b)} : ${railCap(bl)} train(s) maximum. Améliorez la voie (évitement = 2 trains, double = sans limite).`,true);return}}
   const c=M.k==='pass'?'pass':(cls||lastCls);if(M.k==='cargo')lastCls=c;
   const wg=M.m==='rail'?Array(Math.min(3,M.mw)).fill(c):undefined,price=M.p+(wg?wg.length:0)*(M.wp||0);if(!can(price))return;spend(price);snd('buy');
@@ -1540,9 +1561,9 @@ function setWag(id,d){const v=G.vehs.find(x=>x.id===id);if(!v||!v.wg)return;cons
 function cycWag(id,i){const v=G.vehs.find(x=>x.id===id);if(!v||!v.wg||v.wg[i]===undefined||v.wg[i]==='pass')return;const cs=clsAvail();
   v.wg[i]=cs[(cs.indexOf(v.wg[i])+1)%cs.length];trimCargo(v);refresh()}
 function cycBody(id){const v=G.vehs.find(x=>x.id===id);if(!v||!v.body)return;const cs=clsAvail();v.body=cs[(cs.indexOf(v.body)+1)%cs.length];trimCargo(v);refresh()}
-function newestModel(M){const y=ery();return VEH.filter(x=>x.m===M.m&&x.k===M.k&&x.y<=y).sort((a,b)=>b.y-a.y)[0]||M}
+function newestModel(M,l){const y=ery();return VEH.filter(x=>x.m===M.m&&x.k===M.k&&x.y<=y&&fitsLine(x,l)).sort((a,b)=>b.y-a.y)[0]||M}
 // remplace par le modèle le plus récent du même type, en gardant la place sur la ligne et la composition
-function replaceVeh(id,silent){const v=G.vehs.find(x=>x.id===id);if(!v)return false;const M=VM[v.model],N=newestModel(M);
+function replaceVeh(id,silent){const v=G.vehs.find(x=>x.id===id);if(!v)return false;const M=VM[v.model],N=newestModel(M,lineById(v.line));
   const wg=v.wg?v.wg.slice(0,N.mw):undefined,cost=N.p+(wg?wg.length:0)*(N.wp||0),back=resale(v);
   if(G.money+back<cost){if(!silent)can(cost-back);return false}
   earn(back);spend(cost);const old=M.n;v.model=N.id;if(wg)v.wg=wg;v.born=G.month;v.bd=0;trimCargo(v);computeBlocked();
@@ -1769,7 +1790,11 @@ function draw(){
   // circulation : tronçons ralentis en orange / rouge
   for(const L of G.links){if(L.mode==='road')continue;const f=CONG.get(L.id)??1;if(f<.9)polyline(L.path,13,f<.6?'rgba(230,60,40,.45)':'rgba(245,160,40,.4)')}
   // routes : seulement la portion encombrée (cellule de CELL cases)
-  for(const [key,f] of CELLF){if(f>=.9)continue;const [id,c]=key.split(':').map(Number),L=LM.get(id);if(!L)continue;
+  for(const [key,f] of CELLF){if(f>=.9)continue;
+    // eau : les cases d'eau du carré 3×3 où les bateaux se gênent
+    if(key[0]==='w'){const c=+key.slice(1),x0=(c%W)*3,y0=((c/W)|0)*3;ctx.fillStyle=f<.6?'rgba(230,60,40,.38)':'rgba(245,160,40,.33)';
+      for(let j=0;j<3;j++)for(let i=0;i<3;i++){const x=x0+i,y=y0+j;if(x<W&&y<H&&ter[idx(x,y)]===3)ctx.fillRect(x*T,y*T,T,T)}continue}
+    const [id,c]=key.split(':').map(Number),L=LM.get(id);if(!L)continue;
     polyline(L.path.slice(Math.max(0,c*CELL-1),Math.min(L.path.length,(c+1)*CELL+1)),roadW(L)+6,f<.6?'rgba(230,60,40,.5)':'rgba(245,160,40,.45)')}
   if(view&&view.k==='links')for(const L of linksAt(view.x,view.y))polyline(L.path,14,'rgba(242,179,61,.45)');
   ctx.setLineDash([]);
@@ -2107,7 +2132,7 @@ function renderView(keep){DIRTY=1;
     <p class="sub">Destination : ${destOf(D.out)}.</p>`;
   }
   else if(v.k==='line'){const l=lineById(v.id);if(!l){closeSheet();return}const R=LR[l.id],vs=G.vehs.filter(x=>x.line===l.id),y=ery(),S=lineStats(l);
-    const models=VEH.filter(m=>m.m===l.mode&&m.y<=y);
+    const models=VEH.filter(m=>m.m===l.mode&&m.y<=y),nar=lineNarrow(l);
     const slow=S.minL&&vs.some(x=>VM[x.model].s>S.minLim),cost=vs.reduce((a,x)=>a+runOf(x),0)*DF().run;
     const ml=l.minLoad||0,marg=(l.ply||0)-cost;
     h=`<div class="sh-h"><h3><span class="dot" style="background:${l.color}"></span>${esc(l.name)} ${MODE_I[l.mode]}</h3><button class="x" data-a="close">✕</button></div>
@@ -2128,7 +2153,7 @@ function renderView(keep){DIRTY=1;
     <div class="row"><span>Attendre au départ (arrêt 1)</span><span class="seg" style="margin:0">${[[0,'Non'],[.5,'50 %'],[1,'Plein']].map(([x,t])=>`<button class="${ml===x?'on':''}" data-a="lmin" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
     <div class="row"><span>Renouveler les véhicules usés</span><span class="seg" style="margin:0">${[[0,'Non'],[1,'Auto']].map(([x,t])=>`<button class="${(l.auto||0)===x?'on':''}" data-a="lauto" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
     <div class="sec">Véhicules (${vs.length})</div>
-    ${vs.map(x=>{const M=VM[x.model],ld=load(x),cap=capOf(x),age=ageOf(x),life=lifeOf(x),N=newestModel(M),old=age>life;
+    ${vs.map(x=>{const M=VM[x.model],ld=load(x),cap=capOf(x),age=ageOf(x),life=lifeOf(x),N=newestModel(M,l),old=age>life;
       const chips=M.m==='rail'?(M.k==='pass'?`<span>🚃 ${nWag(x)} / ${M.mw} wagons</span>`:(x.wg||[]).map((c,i)=>`<button class="chip" data-a="wcyc" data-id="${x.id}" data-i="${i}" title="${CLS[c].n}">${CLS[c].i}</button>`).join('')):(M.k==='cargo'?`<button class="chip" data-a="bcyc" data-id="${x.id}">${CLS[x.body||'couvert'].i} ${CLS[x.body||'couvert'].n}</button>`:'');
       return`<div class="veh" style="${v.veh===x.id?'background:#33414e;border-radius:8px;padding-left:6px':''}"><div class="i">${vehSVG(M)}<b>${esc(M.n)}</b>
       <span class="sub">${BLOCK.has(x.id)?'⛔ en attente de voie libre · ':''}${x.bd?'🔧 en panne · ':''}${x.ww?'⏳ attend son chargement · ':''}${ld}/${cap} ${x.cargo.map(b=>CARGO[b.t].i).join('')} · ${fmt(x.py)} cette année</span>
@@ -2139,8 +2164,9 @@ function renderView(keep){DIRTY=1;
     ${vs.some(x=>VM[x.model].k==='cargo')?'<p class="sub">Touchez un wagon ou une caisse pour changer son type (⛰️ vrac, 🪵 plateau, 📦 fourgon, 🛢️ citerne, 🐄 bétaillère).</p>':''}
     <div class="sec">Acheter</div>
     ${l.mode==='rail'&&S.full?`<p class="warn">⛔ Voie pleine (« ${RAILL[S.full.lvl||1].n} » : ${railCap(S.full)} train(s) max). Améliorez-la pour ajouter un train. <button class="btn s sm" data-a="olink" data-id="${S.full.id}">Améliorer</button></p>`:''}
+    ${nar?'<p class="sub">〰️ Ce trajet passe par une rivière étroite : seuls les bateaux de rivière y naviguent, et au-delà d’un bateau par tronçon ils se gênent et ralentissent.</p>':''}
     ${models.map(M=>{const rail=M.m==='rail',w=rail?Math.min(3,M.mw):0,price=M.p+w*(M.wp||0),u=M.k==='pass'?'places':'unités';
-      return`<div class="veh"><div class="i">${vehSVG(M)}<b>${M.k==='pass'?'👤':'📦'} ${esc(M.n)}${M.elec?' ⚡':''}</b><span class="sub">${rail?`${wcM(M)} ${u}/wagon · ${M.mw} wagons max`:`${capM(M)} ${u}`} · ${M.s} km/h${spK(M)>1.05?` <span title="dessiné moins vite, capacité augmentée d’autant">(×${String(spK(M)).replace('.',',')})</span>`:''} · entretien ${fmt(M.run)}/an</span></div><button class="btn sm" data-a="${M.k==='cargo'?'buyp':'buy'}" data-id="${l.id}" data-m="${M.id}" ${rail&&S.full?'disabled':''}>${fmtS(price)}${rail?'<br><small>+3 wagons</small>':''}</button></div>`}).join('')}
+      return`<div class="veh"><div class="i">${vehSVG(M)}<b>${M.k==='pass'?'👤':'📦'} ${esc(M.n)}${M.elec?' ⚡':''}${M.m==='sea'?(M.big?' 🌊':' 〰️'):''}</b><span class="sub">${M.m==='sea'?(M.big?'mer et grands fleuves · ':'passe en rivière · '):''}${rail?`${wcM(M)} ${u}/wagon · ${M.mw} wagons max`:`${capM(M)} ${u}`} · ${M.s} km/h${spK(M)>1.05?` <span title="dessiné moins vite, capacité augmentée d’autant">(×${String(spK(M)).replace('.',',')})</span>`:''} · entretien ${fmt(M.run)}/an</span></div><button class="btn sm" data-a="${M.k==='cargo'?'buyp':'buy'}" data-id="${l.id}" data-m="${M.id}" ${rail&&S.full||nar&&M.big?'disabled':''}>${nar&&M.big?'Trop grand<br><small>rivière étroite</small>':fmtS(price)}${rail?'<br><small>+3 wagons</small>':''}</button></div>`}).join('')}
     <div class="btns"><button class="btn d" data-a="dline" data-id="${l.id}">Supprimer la ligne</button></div>`;
   }
   else if(v.k==='buy'){const l=lineById(v.line),M=VM[v.model];if(!l||!M){closeSheet();return}const cs=clsAvail();if(!cs.includes(lastCls))lastCls=cs[0];
@@ -2837,14 +2863,15 @@ function iaPlan(M,len,unit,fAB,fBA,vmax,nmax){
   for(let n=1;n<=nmax;n++){const moved=Math.min(fAB,n*cap1*.8)+Math.min(fBA,n*cap1*.8),rev=moved*unit;R.push({n,rev,profit:rev-n*iaRun(M),cap1,price:n*iaPrice(M)})}
   return R}
 const iaCoast=(x,y,r)=>{for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const a=x+i,b=y+j;if(a>=0&&b>=0&&a<W&&b<H&&ter[idx(a,b)]===3)return true}return false};
-const iaBest=(m,k)=>VEH.filter(M=>M.m===m&&M.k===k&&M.y<=ery()&&(!M.elec||m!=='rail')).sort((a,b)=>b.y-a.y)[0];
+// estimation : pour l'eau, le meilleur bateau de rivière (un gros navire ne sera pris que si le trajet le permet)
+const iaBest=(m,k)=>VEH.filter(M=>M.m===m&&M.k===k&&M.y<=ery()&&(!M.elec||m!=='rail')&&!M.big).sort((a,b)=>b.y-a.y)[0];
 const iaLinksOf=l=>{const R=LR[l.id];return R&&R.links?R.links.map(i=>LM.get(i)).filter(Boolean):[]};
 const iaLineInc=l=>{const age=G.month-(l.born??0);return age>=14?(l.ply||0):(l.py||0)*12/Math.max(1,G.month%12||12)};
 const iaLineRun=l=>G.vehs.filter(v=>v.line===l.id).reduce((a,v)=>a+runOf(v),0)*DF().run;
 const iaMid=L=>{const p=L.path||[],a=p[0],b=p[p.length-1];return a&&b?[{x:a[0],y:a[1]},{x:b[0],y:b[1]}]:[null,null]};
 
 function mkBot(hook, opt = {}){
-  let saving = -1, idle = 0; // idle : trimestres d'affilée sans chantier possible → on économise pour une concession
+  let saving = -1, idle = 0, nothingLeft = false; // idle : trimestres d'affilée sans chantier possible → on économise pour une concession
   const V = window.__vc;
   const G = () => V.G;
   const vis = t => G().par[((t.y / 32) | 0) * 16 + ((t.x / 32) | 0)];
@@ -2978,6 +3005,8 @@ function mkBot(hook, opt = {}){
       .filter(c => c.profit > 0 && isFinite(c.score)).sort((a, b) => b.score - a.score).slice(0, 5);
     for (const c of C) evalC(c, true, c.capex > avail ? avail + room : avail); C.sort((a, b) => b.score - a.score);
     for (const c of C) { if (c.score <= 0 || !isFinite(c.capex)) continue; if (!fund(c)) continue; if (execute(c)) return true; }
+    // rien de fait : faute d'argent pour l'instant, ou parce qu'il n'y a plus de projet rentable sur les parcelles ouvertes ?
+    nothingLeft = !candidates().some(c => evalC(Object.assign({}, c), false, Infinity).profit > 0);
     return false; }
   function execute(c) { const m = c.m, k = c.key;
     const A = c.k === 'c' ? stFor(c.from, m) : (near(c.from.x, c.from.y, m, 4) || stAt(c.from.x, c.from.y, m));
@@ -2985,7 +3014,7 @@ function mkBot(hook, opt = {}){
     if (!A || !B || A === B) return fail(k); if (c.k === 'c' && !A.ci.includes(c.from.id)) return fail(k);
     if (!link(A, B, m, c.lvl || 1)) return fail(k);
     const l = G().lines.find(l => l.mode === m && l.stops.length === 2 && l.stops.includes(A.id) && l.stops.includes(B.id)) || mkLine([A, B], m); if (!l) return fail(k);
-    const n0 = G().vehs.length; for (let i = 0; i < Math.min(c.n, 4); i++) V.buyVeh(l.id, c.M.id, c.cls === 'pass' ? undefined : c.cls); if (G().vehs.length === n0) return fail(k);
+    const n0 = G().vehs.length, MB = m === 'sea' ? newestModel(c.M, l) : c.M; for (let i = 0; i < Math.min(c.n, 4); i++) V.buyVeh(l.id, MB.id, c.cls === 'pass' ? undefined : c.cls); if (G().vehs.length === n0) return fail(k);
     l._pp = Math.round(c.profit); l._pn = c.n; l._k = c.k; stats.mode[m] = (stats.mode[m] || 0) + 1;
     note(`${m === 'rail' ? '🛤️' : m === 'sea' ? '⚓' : '🛣️'} ${c.label} (≈ ${Math.round(c.profit / 1000)} k€/an)`, A, B); fail(k); return true; }
 
@@ -3012,9 +3041,9 @@ function mkBot(hook, opt = {}){
           if (c < prof * 3 && spend(c)) { upgradeLink(bl.id, Math.min(to, (bl.lvl || 1) + 1)); const [a, b] = iaMid(bl); did(`🛤️ ${RAILL[bl.lvl].n} : plus de trains sur ${l.name}`, a, b); } continue; } }
       if (M.m === 'road') { const jam = Ls.filter(L => L.mode === 'road' && (CONGA.get(L.id) ?? 1) < .75).sort((a, b) => (CONGA.get(a.id) ?? 1) - (CONGA.get(b.id) ?? 1))[0];
         if (jam && nextWidth(jam)?.ok) { const c = widenCost(jam); if (c < prof * 2.5 && spend(c)) { widenLink(jam.id); const [a, b] = iaMid(jam); did(`↔️ ${WID[widthOf(jam)].n} sur la ligne ${l.name}`, a, b); continue; } } }
-      const lim = M.m === 'rail' ? 6 : M.m === 'sea' ? 6 : 12; if (vs.length < lim && o.inc / vs.length > iaRun(M) * 1.6 && spend(iaPrice(M))) V.buyVeh(l.id, M.id, vs[0].body); }
+      const lim = M.m === 'rail' ? 6 : M.m === 'sea' ? 6 : 12, jamW = M.m === 'sea' && vs.some(v => v._ck && (CELLF.get(v._ck) ?? 1) < .85); if (!jamW && vs.length < lim && o.inc / vs.length > iaRun(M) * 1.6 && spend(iaPrice(M))) V.buyVeh(l.id, M.id, vs[0].body); }
     // modèle nettement meilleur (≥ 30 % plus rapide ou plus capacitaire) : on remplace un véhicule par passage sur les lignes rentables
-    for (const o of lines) { const M = VMm(o.vs[0].model), N = newestModel(M); if (N === M || o.inc - o.run <= 0) continue;
+    for (const o of lines) { const M = VMm(o.vs[0].model), N = newestModel(M, o.l); if (N === M || o.inc - o.run <= 0) continue;
       if (N.s < M.s * 1.3 && iaPer(N) < iaPer(M) * 1.3) continue; const v = o.vs.slice().sort((a, b) => a.born - b.born)[0];
       if (v.model !== N.id && budget > iaPrice(N) * 1.5) { budget -= iaPrice(N); if (replaceVeh(v.id, true) && !o.l._up) { o.l._up = 1; note(`🔄 ${N.n} sur la ligne ${o.l.name}`); } } }
     // emprunt : on rembourse dès qu'on est à l'aise
@@ -3026,7 +3055,7 @@ function mkBot(hook, opt = {}){
   function turn(){ const mo = G().month; let did = false;
     if (mo % 6 === 0 || saving >= 0) explore();
     const save = idle > 0 && saving >= 0 && mo - saving < 36 && [...Array(256).keys()].some(p => !G().par[p] && V.parcelAdj(p));
-    if (mo % 3 === 0 && !save) { if (opt.simple) { did = inputProject(); const k = (mo / 3) % 2; if (!did) did = (k ? passProject() : cargoProject()) || (k ? cargoProject() : passProject()); } else did = project(); idle = did ? 0 : idle + 1; if (did) saving = -1; }
+    if (mo % 3 === 0 && !save) { if (opt.simple) { did = inputProject(); const k = (mo / 3) % 2; if (!did) did = (k ? passProject() : cargoProject()) || (k ? cargoProject() : passProject()); } else did = project(); idle = did ? 0 : (opt.simple || nothingLeft) ? idle + 1 : 0; if (did || !idle) saving = -1; }
     if (mo % 2 === 0) manage(); return did; }
   // une partie complète : renvoie l'évolution année par année
   function run(years, ropt = {}) {
@@ -3198,7 +3227,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},VM,focusOn,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
