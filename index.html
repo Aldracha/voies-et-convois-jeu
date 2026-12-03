@@ -203,7 +203,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.4'; // remplacé par build.py
+const VER_TXT='0.11.5'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -256,13 +256,13 @@ const IND={
 };
 // Route : un véhicule. Rail : une locomotive + des wagons (wc places par wagon, mw wagons max, wp prix, wr entretien/an)
 const VEH=[
-  {id:'dili',n:'Diligence',m:'road',k:'pass',y:1850,cap:10,s:14,p:6000,run:1200},
+  {id:'dili',n:'Diligence',m:'road',k:'pass',y:1850,cap:14,s:14,p:6000,run:800},
   {id:'char',n:'Charrette',m:'road',k:'cargo',y:1850,cap:12,s:13,p:5000,run:900},
-  {id:'omni',n:'Omnibus à moteur',m:'road',k:'pass',y:1905,cap:20,s:30,p:18000,run:3000},
+  {id:'omni',n:'Omnibus à moteur',m:'road',k:'pass',y:1905,cap:28,s:30,p:18000,run:2400},
   {id:'cam1',n:'Camion à chaîne',m:'road',k:'cargo',y:1910,cap:18,s:25,p:15000,run:2500},
   {id:'cam2',n:'Camion',m:'road',k:'cargo',y:1930,cap:26,s:55,p:30000,run:4500},
-  {id:'car',n:'Autocar',m:'road',k:'pass',y:1935,cap:35,s:60,p:35000,run:5000},
-  {id:'bus',n:'Bus moderne',m:'road',k:'pass',y:1965,cap:60,s:90,p:70000,run:9000},
+  {id:'car',n:'Autocar',m:'road',k:'pass',y:1935,cap:45,s:60,p:35000,run:4200},
+  {id:'bus',n:'Bus moderne',m:'road',k:'pass',y:1965,cap:75,s:90,p:70000,run:8000},
   {id:'semi',n:'Semi-remorque',m:'road',k:'cargo',y:1965,cap:40,s:85,p:65000,run:8500},
   {id:'tvap',n:'Locomotive vapeur voyageurs',m:'rail',k:'pass',y:1850,s:40,p:30000,run:7800,wc:20,mw:4,wp:6000,wr:1300,col:'#262626'},
   {id:'fvap',n:'Locomotive vapeur marchandises',m:'rail',k:'cargo',y:1850,s:35,p:28000,run:7200,wc:15,mw:5,wp:5000,wr:1150,col:'#262626'},
@@ -1389,8 +1389,9 @@ function migratePop(){const tv=G.towns.filter(townVis);const A=new Map(tv.map(t=
 const parcelUnlocked=p=>!!G.par[p];
 function parcelAdj(p){const px=p%PN,py=(p/PN)|0;return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>{const x=px+dx,y=py+dy;return x>=0&&y>=0&&x<PN&&y<PN&&G.par[y*PN+x]})}
 const parcelCost=()=>50000*(1+G.bought);
-// sans concession : on peut l'acheter, cher (400 000 € la première fois, puis de plus en plus)
-const buyCost=()=>parcelCost()*4+200000;
+// sans concession : on peut l'acheter, cher (200 000 € la première fois, puis de plus en plus)
+// 0.11.5 : 200 k€ la première (400 k€ auparavant), voir rapports/equilibrage-0.11.md
+const buyCost=()=>parcelCost()*2+100000;
 function parcelInfo(p){const px=(p%PN)*P,py=((p/PN)|0)*P,inP=(x,y)=>x>=px&&x<px+P&&y>=py&&y<py+P;
   return {towns:G.towns.filter(t=>inP(t.x,t.y)).length,inds:G.inds.filter(d=>inP(d.x,d.y)&&d.yr<=ery()).length,later:G.inds.filter(d=>inP(d.x,d.y)&&d.yr>ery()).length}}
 function unlockParcel(p,buy){
