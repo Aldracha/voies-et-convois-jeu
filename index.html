@@ -200,7 +200,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.1'; // remplacé par build.py
+const VER_TXT='0.11.2'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -1032,24 +1032,38 @@ function fastBonus(c){return 1} // 0.10.3 : la vitesse ralentie est compensée p
 function payLines(c,P){let D=0;for(const k in c)D+=c[k];if(D<=0)return;
   for(const k in c){const s=P*c[k]/D,[li,vi]=k.split(':').map(Number);const L=lineById(li);if(L){L.py+=s;L.pm=(L.pm||0)+s}const V=G.vehs.find(x=>x.id===vi);if(V)V.py+=s}}
 function arrive(v,l,st){const a=unloadAt(v,l,st),b=loadAt(v,l,st);v.wait=1.5+(a+b)*.02}
+// livraison bloquée par le joueur à cet arrêt (fiche de ligne : « 🚫 Ne pas livrer ») : la marchandise continue vers l'arrêt suivant
+const unlBlk=(l,id,t)=>!!(l.unl&&l.unl[id]&&l.unl[id][t]===-1);
+// poids d'un acheteur pour partager une livraison : besoin restant de l'année pour une ville, forfait pour une usine
+function buyW(st,t){let w=0;for(const i of st.ct){const tw=G.towns[i];if(!tw||!townNeeds(tw).includes(t))continue;const S=needStat(tw,t);w+=Math.max(0,S.year-S.got-(tw.recv[t]||0))}
+  if(st.ci.some(i=>{const d=G.inds[i];return d&&d.on&&(IND[d.type].in||[]).includes(t)}))w+=600;return w+1}
+// arrêts que le véhicule va encore desservir avant de revenir au point de chargement « from » (l'arrêt actuel en premier)
+function aheadStops(v,l,st,from){const R=LR[l.id],out=[st.id];if(!R||!R.legs)return out;const n=R.legs.length;
+  for(let k=0;k<n;k++){const lg=R.legs[(v.leg+k)%n];if(!lg||lg.to===from)break;if(!out.includes(lg.to))out.push(lg.to)}return out}
 function unloadAt(v,l,st){
   let moved=0;const key=l.id+':'+v.id;
   const thrOf=b=>{const f=stById(b.from);return(!f||!f.wh||b.o===b.from)?Infinity:Hof(f,b.t)};
   moved+=passUnload(v,l,st);
   v.cargo=v.cargo.filter(b=>{
     if(b.t==='pass'||b.from===st.id)return true;
-    const thr=thrOf(b),h=Hof(st,b.t);
-    let best=Infinity;for(const id of l.stops){if(id===b.from)continue;const hs=Hof(stById(id),b.t);if(hs<best)best=hs}
+    const thr=thrOf(b),h=unlBlk(l,st.id,b.t)?Infinity:Hof(st,b.t);
+    let best=Infinity;for(const id of l.stops){if(id===b.from||unlBlk(l,id,b.t))continue;const hs=Hof(stById(id),b.t);if(hs<best)best=hs}
     if(h<thr&&h===best){
+      // plusieurs acheteurs directs sur la suite du trajet : chacun reçoit sa part, selon ce qui lui manque encore cette année
+      let part=b;if(h<1){const bs=aheadStops(v,l,st,b.from).filter(id=>!unlBlk(l,id,b.t)&&Hof(stById(id),b.t)===h);
+        if(bs.length>1){const W=bs.reduce((s,id)=>s+buyW(stById(id),b.t),0),q=Math.min(b.q,Math.max(1,Math.round(b.q*buyW(st,b.t)/W)));if(q<b.q)part=Object.assign({},b,{q})}}
+      if(part!==b){b.q-=part.q;const r=deliverLot(v,l,st,part,h,key);moved+=r;return true}
+      moved+=deliverLot(v,l,st,b,h,key);return false}
+    if(!(best<thr))return !!(l.unl&&Object.values(l.unl).some(o=>o[b.t]===-1)); // plus aucun arrêt ne rapproche de la destination : perdu (sauf livraison bloquée par le joueur : elle reste à bord)
+    return true});
+  return moved;
+}
+function deliverLot(v,l,st,b,h,key){{
       const fs=stById(b.from),c=Object.assign({},b.c||{});c[key]=(c[key]||0)+(fs?Math.hypot(fs.x-st.x,fs.y-st.y):0);
       if(h===0){const o=stById(b.o)||fs,dist=o?Math.hypot(o.x-st.x,o.y-st.y):0,sh=payShare(st,b.t,b.q),pay=Math.round(b.q*CARGO[b.t].r*dist*DF().rev*(evOn('crisis')?.7:1)*sh);
         const pf=Math.round(pay*fastBonus(c));earn(pf);payLines(c,pf);deliver(st,b.t,b.q);if(pay>0)snd('coin',.35);if(pay>0)floaters.push({x:st.x+.5,y:st.y,txt:(sh<.99?'📉 ':'')+'+'+fmt(pf),t:2,c:sh<.99?1:0})}
       else{addLot(st,b.t,b.o,b.q,c);l.hq=(l.hq||0)+b.q;floaters.push({x:st.x+.5,y:st.y,txt:'📦 '+b.q+' '+CARGO[b.t].i,t:1.6,c:1})}
-      moved+=b.q;return false}
-    if(!(best<thr))return false; // plus aucun arrêt de la ligne ne rapproche de la destination : perdu
-    return true});
-  return moved;
-}
+      return b.q}}
 function loadAt(v,l,st){
   let moved=0;const others=l.stops.filter(id=>id!==st.id).map(stById).filter(Boolean),cl=vClasses(v);
   // réglage de la ligne pour cet arrêt : 1 = prioritaire, -1 = ne pas charger
@@ -1060,7 +1074,7 @@ function loadAt(v,l,st){
   const okOf=t=>{const hHere=Hof(st,t),store=!hasOut(st,t);
     // production locale : vers tout arrêt utile ; stock d'entrepôt : seulement vers un arrêt plus proche de la destination.
     // stockage en entrepôt (H_STORE) : seulement si aucune ligne de cette gare ne mène à un vrai destinataire
-    return o=>{const thr=(o===st.id||!st.wh)?Infinity:hHere;return others.some(O=>{const h=Hof(O,t);return h<thr&&(h<H_STORE||store)})}};
+    return o=>{const thr=(o===st.id||!st.wh)?Infinity:hHere;return others.some(O=>{if(unlBlk(l,O.id,t))return false;const h=Hof(O,t);return h<thr&&(h<H_STORE||store)})}};
   const take=(t,q)=>{for(const g of takeLots(st,t,q,okOf(t))){moved+=g.q;
       const ex=v.cargo.find(b=>b.t===t&&b.from===st.id&&b.o===g.o);if(ex){ex.c=mergeC(ex.c||{},ex.q,g.c,g.q);ex.q+=g.q}else v.cargo.push({t,q:g.q,from:st.id,o:g.o,c:Object.assign({},g.c)})}};
   // marchandises prioritaires : elles prennent d'abord toute la place disponible
@@ -1806,6 +1820,12 @@ function draw(){
   ctx.font='bold 12px system-ui';
   for(let p=0;p<PN*PN;p++){if(G.par[p]||!parcelAdj(p))continue;const X=sx((p%PN+.5)*P),Y=sy((((p/PN)|0)+.5)*P);if(X<-60||X>vw+60||Y<-30||Y>vh+30)continue;
     const ok=G.tokens>0;label(ok?'🗺️ Explorer':'🔒 Inexploré · '+fmtS(buyCost()),X,Y,ok?'#f2b33dee':'#1b242cdd',ok?'#1b1b1b':'#a3b3c1')}
+  // tutoriel : cadre jaune clignotant = endroits où un arrêt dessert l'industrie (carré) ou la ville (cercle) demandée
+  if(G.tuto===TUTO_G||G.tuto===TUTO_G+1){const Q=tutoP();if(Q){const isP=G.tuto===TUTO_G,o=isP?Q.p:Q.b,r=SK.road.r,a=.5+.35*Math.sin(performance.now()/220);
+    ctx.save();ctx.strokeStyle=`rgba(255,214,64,${Math.min(1,a+.25)})`;ctx.fillStyle=`rgba(255,214,64,${a*.22})`;ctx.lineWidth=3;ctx.setLineDash([9,6]);ctx.beginPath();
+    if(isP||!Q.town){const x0=sx(o.x-r),y0=sy(o.y-r),x1=sx(o.x+2+r),y1=sy(o.y+2+r);ctx.rect(x0,y0,x1-x0,y1-y0)}
+    else{ctx.arc(sx(o.x+.5),sy(o.y+.5),(townR(o)+r+.5)*T*z,0,7)}
+    ctx.fill();ctx.stroke();ctx.restore();DIRTY=1}}
   ctx.font='bold 13px system-ui';
   for(const f of floaters){ctx.globalAlpha=clamp(f.t,0,1);label(f.txt,sx(f.x),sy(f.y)-(2-f.t)*18,f.c?'#4a3a1edd':'#1d4d2fdd',f.c?'#f2d39a':'#9ff0be')}ctx.globalAlpha=1;
 }
@@ -1957,13 +1977,21 @@ function lineFlows(l){const out=[],seen=new Set();
       const D=destOnLine(l,st,t),to=esc(stById(D.to)?.name||'?'),other=hasOut(st,t)&&D.h>=H_STORE,pr=(l.pri&&l.pri[id]&&l.pri[id][t])||0,q=Math.floor(st.pool[t]||0);
       let txt,ok=true;
       if(st.wh&&!own.has(t)){const hh=Hof(st,t);txt=D.h<hh?`→ stock de l’entrepôt (${q}), repart vers ${to}`:`stock de l’entrepôt (${q}) : aucun arrêt de la ligne ne le rapproche d’un acheteur`;out.push({t,from:st.name,sid:id,txt,ok,pr});continue}
-      if(D.h===0)txt=`→ livrées à ${to}`;
+      const buy=l.stops.filter(i=>i!==id&&!unlBlk(l,i,t)&&Hof(stById(i),t)===D.h&&D.h<1).map(i=>esc(stById(i)?.name||'?'));
+      if(D.h<1&&buy.length>1)txt=`→ livrées à ${buy.slice(0,-1).join(', ')} et ${buy[buy.length-1]}, partagées selon ce qui leur manque cette année`;
+      else if(D.h===0)txt=`→ livrées à ${to}`;
+      else if(D.h<1)txt=`→ livrées à ${to} (besoin de l’année déjà couvert : le surplus est moins payé)`;
       else if(D.h<H_STORE)txt=`→ par l’entrepôt de ${to}, vers un destinataire plus loin`;
       else if(other){txt='→ partent par une autre ligne de cette gare'}
       else if(D.h===H_STORE){ok=false;txt=`→ stockées à ${to} : aucun acheteur sur la ligne (pas de recette). Acheteurs : ${destOf(t)}.`}
       else{ok=false;txt=`aucun acheteur sur la ligne : elles restent à quai. Acheteurs : ${destOf(t)}.`}
       if(q)txt+=` · ${q} à quai`;
       out.push({t,from:st.name,sid:id,txt,ok,pr})}}
+  // acheteurs desservis par la ligne : on peut y bloquer la livraison (la marchandise continue vers l'arrêt suivant)
+  const goods=new Set(out.filter(o=>o.ok).map(o=>o.t));
+  for(const t of goods)for(const id of l.stops){const st=stById(id);if(!st)continue;const blk=unlBlk(l,id,t),h=Hof(st,t);if(h>=1&&!blk)continue;
+    if(!st.ct.some(i=>townNeeds(G.towns[i]).includes(t))&&!st.ci.some(i=>{const d=G.inds[i];return d&&d.on&&(IND[d.type].in||[]).includes(t)}))continue;
+    out.push({t,from:st.name,sid:id,dl:1,blk,ok:true,txt:blk?'🚫 livraison bloquée ici : la marchandise continue vers l’acheteur suivant de la ligne':'📥 acheteur : reçoit sa part des livraisons'})}
   return out}
 const PRI_TXT={0:'Auto',1:'⭐ Priorité','-1':'🚫 Ignorer'};
 // diagnostic de ligne : courbe recette / entretien sur 24 mois, remplissage au départ, conseil
@@ -2118,7 +2146,7 @@ function renderView(keep){DIRTY=1;
     <div class="row"><span>Marge l’an passé<br><span class="sub">recette ${fmt(l.ply||0)} − entretien ${fmt(cost)}</span></span><span class="r"><b style="color:var(${marg>=0?'--good':'--bad'})">${fmt(marg)}</b></span></div>
     ${l.hq||l.lhq?`<div class="row"><span>📦 Apporté aux entrepôts<br><span class="sub">${fmtN(l.lhq||0)} l’an passé</span></span><span class="r">${fmtN(l.hq||0)}<br><span class="sub">cette année</span></span></div>`:''}
     <p class="sub">La recette d’une livraison est partagée entre toutes les lignes qui l’ont transportée, au prorata de leur distance.</p>
-    ${(()=>{const F=lineFlows(l);return F.length?`<div class="sec">Marchandises</div>${F.map(f=>`<div class="row"><span>${f.ok?'':'⚠️ '}${ci(f.t)} · ${esc(f.from)}<br><span class="sub">${f.txt}</span></span><button class="btn s sm" data-a="lpri" data-id="${l.id}" data-s="${f.sid}" data-t="${f.t}">${PRI_TXT[f.pr]}</button></div>`).join('')}<p class="sub">Chargement à chaque arrêt : « Auto » partage la place selon les quantités en attente ; « ⭐ Priorité » remplit d’abord avec cette marchandise ; « 🚫 Ignorer » ne la charge pas à cet arrêt.</p>`:''})()}
+    ${(()=>{const F=lineFlows(l);return F.length?`<div class="sec">Marchandises</div>${F.map(f=>`<div class="row"><span>${f.ok?'':'⚠️ '}${ci(f.t)} · ${esc(f.from)}<br><span class="sub">${f.txt}</span></span>${f.dl?`<button class="btn s sm" data-a="lunl" data-id="${l.id}" data-s="${f.sid}" data-t="${f.t}">${f.blk?'🚫 Ne pas livrer':'📥 Livrer'}</button>`:`<button class="btn s sm" data-a="lpri" data-id="${l.id}" data-s="${f.sid}" data-t="${f.t}">${PRI_TXT[f.pr]}</button>`}</div>`).join('')}<p class="sub">Chargement à chaque arrêt : « Auto » partage la place selon les quantités en attente ; « ⭐ Priorité » remplit d’abord avec cette marchandise ; « 🚫 Ignorer » ne la charge pas à cet arrêt. Livraison : quand plusieurs arrêts de la ligne achètent la même marchandise, chacun reçoit sa part ; « 🚫 Ne pas livrer » la réserve aux arrêts suivants. Les deux réglages se cumulent.</p>`:''})()}
     <div class="sec">Réglages</div>
     <div class="row"><span>Attendre au départ (arrêt 1)</span><span class="seg" style="margin:0">${[[0,'Non'],[.5,'50 %'],[1,'Plein']].map(([x,t])=>`<button class="${ml===x?'on':''}" data-a="lmin" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
     <div class="row"><span>Renouveler les véhicules usés</span><span class="seg" style="margin:0">${[[0,'Non'],[1,'Auto']].map(([x,t])=>`<button class="${(l.auto||0)===x?'on':''}" data-a="lauto" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
@@ -2369,6 +2397,7 @@ const ACT={
   wcyc:d=>cycWag(+d.id,+d.i),bcyc:d=>cycBody(+d.id),
   repl:d=>replaceVeh(+d.id),
   lmin:d=>{const l=lineById(+d.id);if(l){l.minLoad=+d.v;renderView(true)}},
+  lunl:d=>{const l=lineById(+d.id);if(!l)return;const sid=+d.s;l.unl=l.unl||{};const P=l.unl[sid]||(l.unl[sid]={});if(P[d.t]===-1)delete P[d.t];else P[d.t]=-1;if(!Object.keys(P).length)delete l.unl[sid];renderView(true)},
   lpri:d=>{const l=lineById(+d.id);if(!l)return;const sid=+d.s;l.pri=l.pri||{};const P=l.pri[sid]||(l.pri[sid]={});const c=P[d.t]||0,n=c===0?1:c===1?-1:0;
     if(n===1)for(const k in P)if(P[k]===1)delete P[k]; // une seule priorité par arrêt
     if(n)P[d.t]=n;else delete P[d.t];if(!Object.keys(P).length)delete l.pri[sid];renderView(true)},
@@ -2647,7 +2676,7 @@ function sbView(){const y=year(),ys=[1875,1900,1920,1935,1950,1960,1970,1985,200
   <div class="sec">Villes</div>
   <div class="btns"><button class="btn s sm" data-a="sbp">👥 Population +50 %</button></div>`}
 // ====================== TUTORIEL GUIDÉ ======================
-// 13 étapes qui avancent toutes seules quand le joueur a fait l'action demandée. Bandeau en haut de l'écran,
+// 14 étapes qui avancent toutes seules quand le joueur a fait l'action demandée. Bandeau en haut de l'écran,
 // bouton de la barre du bas concerné qui clignote. Proposé à la première partie libre, relançable depuis l'aide.
 function tutoTowns(){const T=G.towns.filter(t=>townVis(t)&&G.par[pIdx(t.x,t.y)]).sort((a,b)=>b.pop-a.pop),a=T[0];
   const b=T.filter(t=>t!==a).sort((x,y)=>Math.hypot(x.x-a.x,x.y-a.y)-Math.hypot(y.x-a.x,y.y-a.y))[0];return[a,b]}
@@ -2659,37 +2688,51 @@ const TUTO=[
   {t:()=>`Reliez-les : touchez 🛣️ Route, puis le premier arrêt et le second. Un tracé est proposé : Construire.`,btn:'road',ok:()=>G.links.some(L=>L.mode==='road')},
   {t:()=>`Créez la ligne : touchez 🚏 Ligne, puis les deux arrêts dans l’ordre, puis « Créer la ligne ».`,btn:'line',ok:()=>G.lines.length>0},
   {t:()=>`Dans la fiche de la ligne, achetez une 👤 Diligence. Les voyageurs sont payés à la distance parcourue.`,btn:null,ok:()=>G.vehs.length>0},
-  {t:()=>{const P=tutoP();return P?`🎉 Votre diligence roule ! Passons aux marchandises. Le principe : une industrie produit, un client achète, et vous êtes payé à la livraison. Exemple tout près : ${P.p.name} ${IND[P.p.type].i} produit ${tutoArt(P.g)}, et ${P.bn} en achète. Touchez 🚉 Gare et posez un arrêt dont le carré touche ${P.p.name} (bouton 📍 pour la voir).`
+  {t:()=>{const P=tutoP();return P?`🎉 Votre diligence roule ! Passons aux marchandises. Le principe : une industrie produit, un client achète, et vous êtes payé à la livraison. Exemple tout près : ${P.p.name} ${IND[P.p.type].i} produit ${tutoArt(P.g)}, et ${P.bn} en achète. Touchez 🚉 Gare et posez un arrêt dans le cadre jaune qui clignote autour de ${P.p.name} (bouton 📍 pour le voir) : là, l’arrêt dessert l’industrie.`
       :`🎉 Votre diligence roule ! Passons aux marchandises : une industrie produit, un client achète, et vous êtes payé à la livraison. Posez un arrêt à côté d’une industrie qui produit (🌲 forêt, 🌾 champ, 🥕 maraîcher).`},btn:'station',see:()=>tutoP()?.p,ok:()=>tutoP()?tutoSt().a.length>0:G.stations.some(s=>s.ci.some(i=>!IND[G.inds[i].type].in))},
-  {t:()=>{const P=tutoP();return P?`Bien. Posez maintenant un arrêt qui touche ${P.bn}, l’acheteur ${tutoArt(P.g,1)}. Une marchandise ne voyage que si quelqu’un l’achète au bout de la ligne.`
+  {t:()=>{const P=tutoP();return P?`Bien. Posez maintenant un arrêt dans le cadre jaune autour de ${P.bn}, l’acheteur ${tutoArt(P.g,1)}. Une marchandise ne voyage que si quelqu’un l’achète au bout de la ligne.`
       :`Posez maintenant un arrêt chez l’acheteur : la scierie pour le bois, la boulangerie pour le blé, une ville qui en a besoin pour les légumes.`},btn:'station',see:()=>tutoP()?.b,ok:()=>{const P=tutoP();return!P||tutoSt().b.length>0}},
   {t:()=>`Reliez ces deux arrêts : touchez 🛣️ Route, puis les deux arrêts, puis Construire. Si une route les relie déjà, cette étape passe toute seule.`,btn:'road',ok:()=>{const P=tutoP();if(!P)return true;const S=tutoSt();return S.a.some(a=>S.b.some(b=>legBetween(a.id,b.id,'road')))}},
   {t:()=>{const P=tutoP();return`Créez la ligne de marchandises : touchez 🚏 Ligne, puis l’arrêt ${P?deNom(P.p.name):'de l’industrie'} en premier, l’arrêt ${P?deNom(P.bn):'de l’acheteur'} ensuite, puis « Créer la ligne ».`},btn:'line',ok:()=>!tutoP()||!!tutoLine()},
   {t:()=>{const P=tutoP(),C=P&&CLS[P.c];return P?`Dans la fiche de cette ligne, achetez une Charrette avec la caisse ${C.i} ${C.n}. Chaque marchandise voyage dans sa caisse (${CARGO[P.g].i} ${CARGO[P.g].n} → ${C.i} ${C.n}) : avec une autre caisse, la charrette repartirait vide. Déjà achetée avec la mauvaise ? Touchez sa pastille de caisse dans la liste des véhicules pour la changer.`
       :`Dans la fiche de la ligne, achetez une Charrette avec la caisse adaptée à la marchandise (🪵 plateau pour le bois, 🌾 vrac pour le blé, 📦 couvert pour les légumes).`},btn:null,ok:()=>{const P=tutoP(),l=P&&tutoLine();return P?!!l&&G.vehs.some(v=>v.line===l.id&&capCls(v,P.c)>0):G.vehs.some(v=>VM[v.model].k==='cargo')}},
-  {t:()=>{const P=tutoP();return`Parfait. La charrette charge ${P?'chez '+P.p.name:'à l’industrie'}, roule jusqu’${P?'à '+P.bn:'à l’acheteur'} et vous rapporte de l’argent à la livraison. Laissez filer le temps (⏩ en haut) pour la voir faire.`},btn:null,
+  {t:()=>{const P=tutoP();return`Parfait. La charrette charge ${P?'chez '+P.p.name:'à l’industrie'}, roule jusqu’${P?'à '+P.bn:'à l’acheteur'} et vous rapporte de l’argent à la livraison. Laissez filer le temps (boutons 2×, 4× ou 8× en haut de l’écran) pour la voir faire.`},btn:null,
     ok:()=>G.vehs.some(v=>VM[v.model].k==='cargo'&&v.py>0)},
-  {t:()=>`Bravo, première livraison payée ! Pour la suite : 🎯 Étapes donne vos objectifs (et des concessions pour explorer), 📋 Gestion signale les lignes qui ne transportent rien et pourquoi, le bouton 🗺️ en haut à droite affiche des calques. Bon jeu !`,btn:'goals',ok:()=>false,end:1}];
+  {t:()=>`🗺️ Bravo, première livraison payée ! Dernière notion : les concessions. Votre compagnie ne peut construire que sur les zones qu’elle a explorées ; le reste de la carte est grisé. Une concession est le droit d’explorer une zone voisine (elle coûte aussi des frais d’exploration). On en gagne en réussissant les 🎯 Étapes et certains 📜 Contrats, ou on l’achète au prix fort. 🎁 Pour avoir suivi le tutoriel, une concession vous est offerte : touchez une zone grisée en bordure de votre territoire, puis « Explorer cette zone ».`,
+    gift:1,see:()=>tutoZone(),btn:null,ok:()=>G.par.filter(Boolean).length>(G.tutoPar||0)},
+  {t:()=>`Bravo, vous savez tout l’essentiel ! Pour la suite : 🎯 Étapes donne vos objectifs (et des concessions pour explorer), 📋 Gestion signale les lignes qui ne transportent rien et pourquoi, le bouton 🗺️ en haut à droite affiche des calques. Bon jeu !`,btn:'goals',ok:()=>false,end:1}];
 // Paire de départ pour les marchandises : le producteur visible le plus proche d'un acheteur visible (industrie ou ville qui en a besoin).
 const TUTO_ART={wood:['du bois','de bois'],wheat:['du blé','de blé'],veg:['des légumes','de légumes'],coal:['du charbon','de charbon'],iron:['du minerai de fer','de minerai'],cattle:['du bétail','de bétail'],wool:['de la laine','de laine'],oil:['du pétrole','de pétrole']};
 const tutoArt=(g,de)=>(TUTO_ART[g]||[CARGO[g].n.toLowerCase(),CARGO[g].n.toLowerCase()])[de?1:0];
+// indice de l'étape « arrêt du producteur » (re-ciblage possible tant qu'on y est)
+const TUTO_G=6;
+// zone voisine à explorer la plus intéressante (pour le bouton 📍 de l'étape concessions)
+function tutoZone(){let best=null,bv=-1;for(let p=0;p<G.par.length;p++){if(G.par[p]||!parcelAdj(p))continue;const inf=parcelInfo(p),v=inf.towns*3+inf.inds;if(v>bv){bv=v;best=p}}
+  return best==null?null:{x:(best%PN)*P+P/2,y:((best/PN)|0)*P+P/2}}
 function tutoP(){
   const ok=P=>{const p=G.inds[P.pi];if(!p||!p.on||!vis(p.x,p.y))return false;const b=P.bk==='t'?G.towns[P.bi]:G.inds[P.bi];return!!b&&vis(b.x,b.y)&&(P.bk==='t'||b.on)};
+  // tant que l'arrêt du producteur n'est pas validé (étape 7), on préfère un producteur que le joueur dessert déjà :
+  // s'il a posé son arrêt près d'un autre champ que celui proposé, le tutoriel le suit au lieu de l'ignorer
+  const touched=new Set(G.stations.flatMap(s=>s.ci)),cur=G.tutoP&&ok(G.tutoP)&&touched.has(G.tutoP.pi);
+  if(G.tuto===TUTO_G&&!cur&&[...touched].some(i=>{const d=G.inds[i];return d&&!IND[d.type].in&&IND[d.type].out}))G.tutoP=null;
   if(!(G.tutoP&&ok(G.tutoP))){let best=null,bd=1e9;
     for(const p of G.inds){const D=IND[p.type];if(!p.on||D.in||!D.out||!vis(p.x,p.y))continue;
       const cand=[...G.inds.filter(d=>d.on&&(IND[d.type].in||[]).includes(D.out)&&vis(d.x,d.y)).map(d=>['i',d]),...G.towns.filter(t=>townVis(t)&&townNeeds(t).includes(D.out)).map(t=>['t',t])];
-      for(const [k,b] of cand){const dd=Math.hypot(b.x-p.x,b.y-p.y);if(dd>=3&&dd<bd){bd=dd;best={pi:p.id,bk:k,bi:b.id}}}}
+      for(const [k,b] of cand){const dd0=Math.hypot(b.x-p.x,b.y-p.y),dd=dd0-(touched.has(p.id)?1000:0);if(Math.hypot(b.x-p.x,b.y-p.y)>=3&&dd<bd){bd=dd;best={pi:p.id,bk:k,bi:b.id}}}}
     G.tutoP=best}
   const P=G.tutoP;if(!P)return null;const p=G.inds[P.pi],b=P.bk==='t'?G.towns[P.bi]:G.inds[P.bi],g=IND[p.type].out;
   return{p,b,g,c:CLS_OF[g],bn:b.name,town:P.bk==='t'}}
 function tutoSt(){const P=tutoP();if(!P)return{a:[],b:[]};return{a:G.stations.filter(s=>s.ci.includes(P.p.id)),b:G.stations.filter(s=>P.town?s.ct.includes(P.b.id):s.ci.includes(P.b.id))}}
 function tutoLine(){const S=tutoSt();return G.lines.find(l=>l.mode==='road'&&l.stops.some(i=>S.a.some(s=>s.id===i))&&l.stops.some(i=>S.b.some(s=>s.id===i)))}
 function tutoUpd(){const el=$('#coach');if(!G||G.tuto==null||G.tuto>=TUTO.length){el.style.display='none';document.querySelectorAll('#bar .pulse').forEach(b=>b.classList.remove('pulse'));return}
-  const S=TUTO[G.tuto];if(S.ok()){G.tuto++;snd('buy',0);if(G.tuto>=TUTO.length){OPTS.tutoDone=true;saveOpts()}return tutoUpd()}
+  const S=TUTO[G.tuto];if(S.gift&&!G.tutoGift){G.tutoGift=1;G.tokens++;G.tutoPar=G.par.filter(Boolean).length;toast('🎁 Une concession offerte pour avoir suivi le tutoriel !',true);snd('goal',1)}
+  if(S.ok()){G.tuto++;snd('buy',0);if(G.tuto>=TUTO.length){OPTS.tutoDone=true;saveOpts()}return tutoUpd()}
   const txt=S.t();if(el.dataset.t!==txt){el.dataset.t=txt;el.innerHTML=`<div>${esc(txt)}</div><div class="cb"><small>${G.tuto+1} / ${TUTO.length}</small>${S.see&&S.see()?'<button data-c="see">📍 Voir</button>':''}<button data-c="${S.end?'end':'skip'}">${S.end?'Terminer':'Passer le tutoriel'}</button></div>`}
   el.style.display='block';document.querySelectorAll('#bar button').forEach(b=>b.classList.toggle('pulse',!!S.btn&&(b.dataset.m===S.btn||b.dataset.p===S.btn)))}
 function tutoStart(){G.tuto=0;tutoUpd()}
-$('#coach').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;if(b.dataset.c==='see'){const o=TUTO[G.tuto]?.see?.();if(o){const w=o.x!=null&&IND[o.type]?1:.5;cam.x=(o.x+w)*T;cam.y=(o.y+w)*T;clampCam();focusOn(o.x+w,o.y+w)}return}G.tuto=TUTO.length;OPTS.tutoDone=true;saveOpts();tutoUpd()});
+$('#coach').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;if(b.dataset.c==='see'){const o=TUTO[G.tuto]?.see?.();if(o){const w=o.x!=null&&IND[o.type]?1:.5,cb=$('#coach').getBoundingClientRect().bottom,ty=cb+(vh-cb-80)/2;
+    // la cible apparaît sous le bandeau du tutoriel, pas derrière
+    cam.x=(o.x+w)*T;cam.y=(o.y+w)*T-(ty-vh/2)/cam.z;clampCam();DIRTY=1}return}G.tuto=TUTO.length;OPTS.tutoDone=true;saveOpts();tutoUpd()});
 // ====================== CHRONIQUE ET BILANS DE DÉCENNIE ======================
 // Petit journal historique (faits réels du transport et de l'industrie) et bilan chiffré à chaque nouvelle décennie.
 const CHRON=[[1851,'Grande Exposition de Londres : le monde découvre les machines à vapeur dernier cri.'],[1857,'Fusion des compagnies du Sud-Est : naissance du Paris-Lyon-Méditerranée (PLM).'],
@@ -2904,7 +2947,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
