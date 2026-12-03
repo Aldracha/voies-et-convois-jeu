@@ -162,6 +162,8 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 #ctc.new{animation:pulse 1.2s infinite}
 
 .vimg{display:block;margin:2px 0 3px;background:#ffffff0f;border-radius:6px;padding:1px 3px}
+
+.lk{color:#f2b33d;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;white-space:nowrap}.lk:hover{color:#ffd166}
 </style>
 </head>
 <body>
@@ -200,7 +202,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.2'; // remplacé par build.py
+const VER_TXT='0.11.3'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -1279,14 +1281,23 @@ function checkGoals(){for(let i=0;i<5;i++){const g=curGoal();if(g.v()<g.t)break;
   if(!G.techOff&&G.goal*TECH_STEP<=TECH_MAX)toast(`⚙️ Progrès technique : inventions de ${ery()} (+${techAdv()} ans d’avance sur le calendrier)`)}
   ctCheck()}
 // ---------- contrats : livrer une quantité à une ville ou une usine avant une date ----------
+// Distance progressive (idée d'Hermite) : les premiers contrats se livrent près d'un producteur, puis chaque contrat
+// rempli éloigne la destination (portée max 22 cases + 9 par contrat réussi). Plus c'est loin, mieux c'est payé.
+const CT_OFFER=24; // une offre reste valable 2 ans (12 mois auparavant : trop court pour trouver la ville)
+function ctRange(){const n=G.ct.done||0,hi=Math.min(220,22+9*n);return{lo:n>=2?Math.min(hi*.45,12+5*n):0,hi}}
 function makeContract(){const y=ery(),R=Math.random;
-  const prod=new Set(G.inds.filter(d=>d.on&&vis(d.x,d.y)).map(d=>IND[d.type].out)),cands=[];
-  for(const tw of G.towns)if(townVis(tw))for(const g of townNeeds(tw))if(prod.has(g))cands.push({kind:'town',id:tw.id,g});
-  for(const d of G.inds)if(d.on&&vis(d.x,d.y))for(const g of IND[d.type].in||[])if(prod.has(g))cands.push({kind:'ind',id:d.id,g});
-  const taken=new Set([...G.ct.offers,...G.ct.active].map(c=>c.kind+c.tid+c.g));const ok=cands.filter(c=>!taken.has(c.kind+c.id+c.g));if(!ok.length)return null;
+  const prods=G.inds.filter(d=>d.on&&vis(d.x,d.y)&&IND[d.type].out),cands=[];
+  const src=(g,x,y)=>{let b=null,bd=1e9;for(const d of prods)if(IND[d.type].out===g){const dd=Math.hypot(d.x+1-x,d.y+1-y);if(dd<bd){bd=dd;b=d}}return b&&{s:b,d:bd}};
+  for(const tw of G.towns)if(townVis(tw))for(const g of townNeeds(tw)){const S=src(g,tw.x,tw.y);if(S)cands.push({kind:'town',id:tw.id,g,...S})}
+  for(const d of G.inds)if(d.on&&vis(d.x,d.y))for(const g of IND[d.type].in||[]){const S=src(g,d.x+1,d.y+1);if(S)cands.push({kind:'ind',id:d.id,g,...S})}
+  const taken=new Set([...G.ct.offers,...G.ct.active].map(c=>c.kind+c.tid+c.g));let ok=cands.filter(c=>!taken.has(c.kind+c.id+c.g)&&c.d>=4);if(!ok.length)return null;
+  const {lo,hi}=ctRange(),band=ok.filter(c=>c.d>=lo&&c.d<=hi);
+  // dans la tranche si possible ; sinon les plus proches de la tranche
+  if(band.length)ok=band;else{ok.sort((a,b)=>Math.abs(a.d-(lo+hi)/2)-Math.abs(b.d-(lo+hi)/2));ok=ok.slice(0,3)}
   const c=ok[(R()*ok.length)|0],q=Math.round((120+R()*180)*(1+(y-1850)/60)/10)*10,months=18+((R()*18)|0);
-  const rew=Math.round(q*CARGO[c.g].r*40*DF().rev/1000)*1000,tok=R()<.3?1:0;
-  return{id:G.nid++,kind:c.kind,tid:c.id,g:c.g,q,got:0,months,rew,tok,name:c.kind==='town'?G.towns[c.id].name:G.inds[c.id].name,exp:G.month+12}}
+  const rew=Math.round(q*CARGO[c.g].r*40*DF().rev*(.7+c.d/40)/1000)*1000,tok=R()<.3?1:0;
+  return{id:G.nid++,kind:c.kind,tid:c.id,g:c.g,q,got:0,months,rew,tok,name:c.kind==='town'?G.towns[c.id].name:G.inds[c.id].name,exp:G.month+CT_OFFER,
+    src:c.s.id,srcN:c.s.name,dist:Math.round(c.d)}}
 function ctRefresh(){G.ct.offers=G.ct.offers.filter(c=>c.exp>G.month);for(let i=0;i<6&&G.ct.offers.length<3;i++){const c=makeContract();if(!c)break;G.ct.offers.push(c)}}
 const CT_MAX=()=>G.diff==='facile'?3:2;
 function ctAccept(id){const c=G.ct.offers.find(x=>x.id===id);if(!c)return;if(G.ct.active.length>=CT_MAX()){toast(`Maximum ${CT_MAX()} contrats en cours`);return}
@@ -1820,6 +1831,10 @@ function draw(){
   ctx.font='bold 12px system-ui';
   for(let p=0;p<PN*PN;p++){if(G.par[p]||!parcelAdj(p))continue;const X=sx((p%PN+.5)*P),Y=sy((((p/PN)|0)+.5)*P);if(X<-60||X>vw+60||Y<-30||Y>vh+30)continue;
     const ok=G.tokens>0;label(ok?'🗺️ Explorer':'🔒 Inexploré · '+fmtS(buyCost()),X,Y,ok?'#f2b33dee':'#1b242cdd',ok?'#1b1b1b':'#a3b3c1')}
+  // surbrillance demandée (bouton 📍 d'un contrat…) : même cadre que le tutoriel, pendant quelques secondes
+  if(HL&&performance.now()<HL.until){const o=HL.o,a=.5+.35*Math.sin(performance.now()/180);ctx.save();ctx.strokeStyle=`rgba(255,214,64,${Math.min(1,a+.25)})`;ctx.fillStyle=`rgba(255,214,64,${a*.2})`;ctx.lineWidth=3;ctx.setLineDash([9,6]);ctx.beginPath();
+    if(HL.town)ctx.arc(sx(o.x+.5),sy(o.y+.5),(townR(o)+1.5)*T*z,0,7);else{const x0=sx(o.x-1),y0=sy(o.y-1);ctx.rect(x0,y0,sx(o.x+3)-x0,sy(o.y+3)-y0)}
+    ctx.fill();ctx.stroke();ctx.restore();DIRTY=1}
   // tutoriel : cadre jaune clignotant = endroits où un arrêt dessert l'industrie (carré) ou la ville (cercle) demandée
   if(G.tuto===TUTO_G||G.tuto===TUTO_G+1){const Q=tutoP();if(Q){const isP=G.tuto===TUTO_G,o=isP?Q.p:Q.b,r=SK.road.r,a=.5+.35*Math.sin(performance.now()/220);
     ctx.save();ctx.strokeStyle=`rgba(255,214,64,${Math.min(1,a+.25)})`;ctx.fillStyle=`rgba(255,214,64,${a*.22})`;ctx.lineWidth=3;ctx.setLineDash([9,6]);ctx.beginPath();
@@ -2229,8 +2244,10 @@ function renderView(keep){DIRTY=1;
   else if(v.k==='goals'){
     const g=curGoal(),e=[...ERAS].reverse().find(e=>e.y<=ery()),val=Math.max(0,Math.min(g.v(),g.t)),pc=Math.round(val/g.t*100),evs=(G.ev||[]).filter(x=>x.until>G.month);
     const ctCard=(c,act)=>{const left=act?c.end-G.month:c.months,p=Math.round(Math.min(1,c.got/c.q)*100);
-      return`<div class="goal ${act?'cur':''}"><div class="ic">${CARGO[c.g].i}</div><div style="flex:1"><b>${fmtN(c.q)} ${CARGO[c.g].n.toLowerCase()} → ${esc(c.name)}</b>
-      <div class="sub">${act?`${fmtN(c.got)} / ${fmtN(c.q)} · ${left} mois restants`:`Délai ${left} mois`} · prime ${fmtS(c.rew)}${c.tok?' + 🗺️ 1 concession':''}${DF().bk?' · pénalité si échec':''}</div>
+      const so=c.src!=null&&G.inds[c.src];
+      return`<div class="goal ${act?'cur':''}"><div class="ic">${CARGO[c.g].i}</div><div style="flex:1"><b>${fmtN(c.q)} ${CARGO[c.g].n.toLowerCase()} → <span class="lk" data-a="ctgo" data-k="${c.kind}" data-id="${c.tid}">📍 ${esc(c.name)}</span></b>
+      ${so?`<div class="sub">Producteur le plus proche : <span class="lk" data-a="ctgo" data-k="ind" data-id="${c.src}">📍 ${esc(so.name)}</span>${c.dist?` · à ${c.dist} cases`:''}</div>`:''}
+      <div class="sub">${act?`${fmtN(c.got)} / ${fmtN(c.q)} · ${left} mois restants`:`Délai ${left} mois · offre valable encore ${Math.max(1,c.exp-G.month)} mois`} · prime ${fmtS(c.rew)}${c.tok?' + 🗺️ 1 concession':''}${DF().bk?' · pénalité si échec':''}</div>
       ${act?`<div class="meter a"><i style="width:${p}%"></i></div>`:''}</div>
       ${act?`<button class="btn s sm" data-a="ctab" data-id="${c.id}">Abandonner</button>`:`<button class="btn sm" data-a="ctacc" data-id="${c.id}" ${G.ct.active.length>=CT_MAX()?'disabled':''}>Accepter</button>`}</div>`};
     h=`<div class="sh-h"><h3>🎯 Objectifs</h3><button class="x" data-a="close">✕</button></div>
@@ -2345,7 +2362,7 @@ const ACT={
   cancel:()=>{stPrev=null;closeSheet()},
   bst:d=>doBuildStation(+d.x,+d.y,lastKind),
   smod:d=>upgradeStation(+d.id,d.m),
-  ctacc:d=>ctAccept(+d.id),ctab:d=>{const b=sheet.querySelector(`[data-a="ctab"][data-id="${d.id}"]`);if(b&&!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer';return}ctAbandon(+d.id)},
+  ctacc:d=>ctAccept(+d.id),ctgo:d=>showOn(d.k,+d.id),ctab:d=>{const b=sheet.querySelector(`[data-a="ctab"][data-id="${d.id}"]`);if(b&&!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer';return}ctAbandon(+d.id)},
   ost:d=>{const s=stById(+d.id);if(!s)return;cam.x=(s.x+.5)*T;cam.y=(s.y+.5)*T;clampCam();focusOn(s.x+.5,s.y+.5);openView({k:'station',id:s.id})},
   goals:()=>openView({k:'goals'}),
   pkind:d=>{lastKind=d.kind;if(stPrev)stPrev.r=SK[lastKind].r;renderView(true)},
@@ -2412,6 +2429,10 @@ const ACT={
 // recherche de commune (Nouvelle partie) : résultats mis à jour sans redessiner la fiche, pour garder le clavier ouvert
 sheet.addEventListener('input',e=>{if(e.target.id!=='ngq')return;const r=$('#ngr'),go=sheet.querySelector('[data-a="ngo"]'),dk=go?go.dataset.d:'normal';
   r.innerHTML=frSearch(e.target.value).map(c=>`<div class="row" data-a="ngd" data-d="${dk}" data-m="${esc(frKey(c))}"><span>📍 <b>${esc(c.n)}</b></span><span class="r sub">${fmtN(c.h)} hab.</span></div>`).join('')});
+// montre une ville ou une industrie : caméra centrée sur la partie visible de la carte, cadre clignotant 6 s
+let HL=null;
+function showOn(kind,id){const o=kind==='town'?G.towns[id]:G.inds[id];if(!o)return;const w=kind==='town'?.5:1;HL={o,town:kind==='town',until:performance.now()+6000};
+  if(vw<760)closeSheet();cam.x=(o.x+w)*T+(vw>=760?210/cam.z:0);cam.y=(o.y+w)*T;clampCam();DIRTY=1}
 sheet.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(f)f(b.dataset)});
 
 function updHint(){const el=$('#hint');let t='';
@@ -2947,7 +2968,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
