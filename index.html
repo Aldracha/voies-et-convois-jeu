@@ -152,6 +152,10 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 #coach .cb{display:flex;justify-content:space-between;align-items:center;margin-top:6px}#coach small{opacity:.7}
 #coach button{background:#1b1b1b;color:#f2d39a;border:0;border-radius:8px;padding:5px 10px;font:inherit;font-size:12px}
 @media(min-width:760px){#coach{left:auto;width:380px}}
+#aibar{position:fixed;top:calc(92px + env(safe-area-inset-top));left:8px;right:8px;z-index:6;display:none;background:rgba(20,26,34,.92);color:#eee;border:1px solid #3a4656;border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#aibar small{opacity:.75}#aibar .cb{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+#aibar button{background:#2b3644;color:#eee;border:0;border-radius:8px;padding:5px 9px;font:inherit;font-size:12px}#aibar button.on{background:#f2b33d;color:#1b1b1b}
+@media(min-width:760px){#aibar{left:auto;width:400px}}
 @keyframes pulse{0%,100%{box-shadow:inset 0 0 0 0 #f2b33d00}50%{box-shadow:inset 0 0 0 3px #f2b33d}}
 #bar button.pulse{animation:pulse 1.2s infinite;border-radius:10px}
 /* grand écran (PC) */
@@ -179,7 +183,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 <button id="goal"></button>
 <button id="lay">🗺️</button>
 <div id="layers"></div>
-<div id="coach"></div>
+<div id="coach"></div><div id="aibar"></div>
 <button id="ctc"></button>
 <div id="hint"></div>
 <div id="toast"></div>
@@ -203,7 +207,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.5'; // remplacé par build.py
+const VER_TXT='0.12.0'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -274,11 +278,14 @@ const VEH=[
   {id:'felec',n:'Locomotive électrique fret',m:'rail',k:'cargo',y:1975,s:120,p:150000,run:22100,wc:45,mw:12,wp:16000,wr:3000,col:'#2a8a5a',elec:1},
   {id:'gab',n:'Gabare',m:'sea',k:'cargo',y:1850,cap:40,s:8,p:9000,run:1500},
   {id:'vapf',n:'Vapeur à passagers',m:'sea',k:'pass',y:1850,cap:50,s:12,p:22000,run:3500},
-  {id:'cabo',n:'Caboteur à vapeur',m:'sea',k:'cargo',y:1875,cap:90,s:14,p:38000,run:5500},
-  {id:'paq',n:'Paquebot côtier',m:'sea',k:'pass',y:1905,cap:180,s:22,p:120000,run:14000},
-  {id:'cargo',n:'Cargo diesel',m:'sea',k:'cargo',y:1935,cap:200,s:22,p:110000,run:12000},
+  {id:'cabo',n:'Caboteur à vapeur',m:'sea',k:'cargo',y:1875,cap:90,s:14,p:38000,run:5500,big:1},
+  {id:'pen',n:'Péniche automotrice',m:'sea',k:'cargo',y:1905,cap:110,s:12,p:30000,run:4000},
+  {id:'vedf',n:'Vedette fluviale',m:'sea',k:'pass',y:1925,cap:80,s:20,p:48000,run:6000},
+  {id:'paq',n:'Paquebot côtier',m:'sea',k:'pass',y:1905,cap:180,s:22,p:120000,run:14000,big:1},
+  {id:'cargo',n:'Cargo diesel',m:'sea',k:'cargo',y:1935,cap:200,s:22,p:110000,run:12000,big:1},
+  {id:'autf',n:'Automoteur fluvial',m:'sea',k:'cargo',y:1955,cap:180,s:18,p:85000,run:9000},
   {id:'hydro',n:'Hydroglisseur',m:'sea',k:'pass',y:1962,cap:120,s:45,p:200000,run:20000},
-  {id:'pcont',n:'Porte-conteneurs',m:'sea',k:'cargo',y:1968,cap:500,s:30,p:300000,run:30000},
+  {id:'pcont',n:'Porte-conteneurs',m:'sea',k:'cargo',y:1968,cap:500,s:30,p:300000,run:30000,big:1},
   {id:'bip',n:'Biplan postal',m:'air',k:'pass',y:1920,cap:6,s:150,p:60000,run:12000},
   {id:'dc3',n:'Bimoteur de ligne',m:'air',k:'pass',y:1936,cap:28,s:280,p:180000,run:30000},
   {id:'acargo',n:'Avion cargo',m:'air',k:'cargo',y:1950,cap:20,s:300,p:220000,run:40000},
@@ -300,7 +307,9 @@ const clsAvail=()=>Object.keys(CLS).filter(c=>Object.keys(CLS_OF).some(t=>CLS_OF
 const nWag=v=>VM[v.model].m==='rail'?(v.wg?v.wg.length:0):0;
 // vitesse à l'écran : au-delà de 60 km/h, les véhicules sont dessinés plus lents (sinon trains rapides et avions traversent
 // la carte en un clin d'œil). Pour garder leur rendement, leur capacité est augmentée d'autant (spK = vitesse réelle / affichée).
-const effS=s=>s<=60?s:60*Math.pow(s/60,.45),spK=M=>Math.round(M.s/effS(M.s)*10)/10;
+// 0.11.6 : vitesses réelles par défaut (l'accélération et le freinage rendent les courts trajets crédibles) ;
+// l'option « vitesses adoucies » rétablit l'ancien tassement.
+const effS=s=>s>60&&typeof OPTS!=='undefined'&&OPTS.vdoux?60*Math.pow(s/60,.45):s,spK=M=>Math.round(M.s/effS(M.s)*10)/10;
 const capM=M=>Math.round(M.cap*spK(M)),wcM=M=>Math.round(M.wc*spK(M));
 const capOf=v=>{const M=VM[v.model];return M.m==='rail'?nWag(v)*wcM(M):capM(M)};
 function capCls(v,c){const M=VM[v.model];if(M.m==='rail')return(v.wg||[]).filter(x=>x===c).length*wcM(M);return(M.k==='pass'?'pass':v.body)===c?capM(M):0}
@@ -382,6 +391,7 @@ let dpr=1,vw=0,vh=0;
 const cam={x:1024,y:1024,z:1};
 let G=null,ter=null,terCv=null,indGrid=null,roadN=null,railN=null,townG=null;
 let LR={},TS={};
+let QUIET=0;// actions du robot en mode spectateur : pas de toast, de son ni de fiche
 let mode='view',speed=1,build={a:null,prev:null,path:null,cost:0},draft=null,view=null,floaters=[],sheetTouch=0,stPrev=null;
 let lastKind='road',lastLvl={road:0,rail:1},LM=new Map(),CONG=new Map(),CONGA=new Map(),TRAF=new Map();
 const year=()=>Y0+Math.floor(G.month/12);
@@ -890,6 +900,14 @@ function waterPath(A,B){const key=A.id+'>'+B.id;if(WPC.has(key))return WPC.get(k
         const v=idx(x,y),nd=gu+(dx&&dy?1.414:1);if(nd<(g.get(v)??1e9)){g.set(v,nd);from.set(v,u);hpush(h,[nd+hx(v),v])}}}
     if(end>=0){const p=[];let c=end;while(c!==undefined){p.push([c%W,(c/W)|0]);c=from.get(c)}p.reverse();res=[[A.x,A.y],...p,[B.x,B.y]]}}
   if(res)WPC.set(key,res);return res}
+// rivière étroite : case d'eau avec au plus 4 cases d'eau dans son carré 3×3 (cours d'eau d'une case de large).
+// Les gros navires (big) n'y passent pas ; l'encombrement y commence dès un bateau par tronçon (computeTraffic).
+const wetN=(x,y)=>{let n=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const a=x+i,b=y+j;if(a>=0&&b>=0&&a<W&&b<H&&ter[idx(a,b)]===3)n++}return n};
+const narrowAt=(x,y)=>ter[idx(x,y)]===3&&wetN(x,y)<=4;
+// la ligne (ou le trajet) emprunte-t-elle une rivière étroite ? (les cases des ports aux deux bouts ne comptent pas)
+function lineNarrow(l){const R=LR[l.id];if(!R||!R.legs||l.mode!=='sea')return false;if(R._nar!==undefined)return R._nar;
+  R._nar=R.legs.some(lg=>lg.pts.slice(2,-2).some(p=>narrowAt(Math.floor(p[0]),Math.floor(p[1]))));return R._nar}
+const fitsLine=(M,l)=>!(M.big&&M.m==='sea'&&l&&lineNarrow(l));
 // pourquoi deux ports ne sont pas reliés : étendue d'eau du port A (cases) et ports qu'elle touche
 function waterBody(A){const seen=new Set(),q=[];for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if(wetNav(A.x+i,A.y+j)){const k=idx(A.x+i,A.y+j);seen.add(k);q.push(k)}
   while(q.length&&seen.size<60000){const u=q.pop(),ux=u%W,uy=(u/W)|0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const x=ux+dx,y=uy+dy;if(!wetNav(x,y))continue;
@@ -1421,8 +1439,8 @@ function updVeh(v,dt){
     if(!v.bd&&ageOf(v)>lifeOf(v)&&Math.random()<Math.min(.4,(ageOf(v)-lifeOf(v))*.04)){v.bd=1;v.wait=10;floaters.push({x:R.legs[v.leg].pts[0][0],y:R.legs[v.leg].pts[0][1]-.5,txt:'🔧 Panne',t:1.6,c:1});return}
     v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg]);{const c=capOf(v);if(c>0){l.fs=(l.fs||0)+load(v)/c;l.fn=(l.fn||0)+1}}if(M.m==='rail'&&speed<=2)snd('whistle',9)}return}
   const lg=legOf(v,R);let k=v.k||0;while(k<lg.segL.length-1&&lg.cum[k+1]<=v.d)k++;v.k=k;
-  const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
-  v.d+=effS(Math.min(M.s,lim))*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))/12*dt;
+  const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'||M.m==='sea'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
+  v.d+=spdAt(M,effS(Math.min(M.s,lim))/12,v.d,lg.len)*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))*dt;
   if(v.d>=lg.len){v.leg=(v.leg+1)%R.legs.length;v.d=0;v.k=0;v.st='load';setLg(v,null);const st=stById(lg.to);if(st){if(quaiTake(st))arrive(v,l,st);else{v.qw=st.id;v.wait=.3}}}
 }
 // tracé de l'étape en cours, gardé à part (non sauvegardé) pour que les changements d'itinéraire ne téléportent pas le véhicule
@@ -1452,9 +1470,25 @@ let OCC=new Map(),QW=new Map();
 function quaiTake(st){const n=OCC.get(st.id)||0;if(n>=quaiCap(st))return false;OCC.set(st.id,n+1);return true}
 function countQuais(){OCC=new Map();QW=new Map();for(const v of G.vehs){if(v.st!=='load')continue;const R=LR[v.line];if(!R||!R.ok||!R.legs.length)continue;
   if(v.qw){QW.set(v.qw,(QW.get(v.qw)||0)+1);continue}const id=R.legs[v.leg%R.legs.length].from;OCC.set(id,(OCC.get(id)||0)+1)}}
+// bateaux qui se croisent dans un carré de 3×3 cases sans ralentir : 1 en rivière étroite, 2 en rivière large, 4 en mer ou sur un lac
+const WCM=new Map();
+function WCAP(c){let v=WCM.get(c);if(v!==undefined)return v;const x0=(c%W)*3,y0=((c/W)|0)*3;let n=0;
+  for(let j=0;j<3;j++)for(let i=0;i<3;i++){const x=x0+i,y=y0+j;if(x<W&&y<H&&ter[idx(x,y)]===3)n++}v=n<=4?1:n<=7?2:4;WCM.set(c,v);return v}
+// index du point du tracé à la distance d (recherche dichotomique dans cum)
+function ptAt(lg,d){let a=0,b=lg.cum.length-1;while(a<b){const m=(a+b+1)>>1;if(lg.cum[m]<=d)a=m;else b=m-1}return a}
+// accélération et freinage des trains et des avions : durée (secondes réelles) pour atteindre la vitesse de pointe.
+// Plus un véhicule est rapide, plus il lui faut de distance : vapeur ~4 cases, TGV ~30, gros-porteur ~90.
+// Les routes et l'eau gardent un départ immédiat (vitesses faibles).
+const ACC_T={rail:2.5,air:2.5},ACC_MIN=.8;
+const accOf=M=>ACC_T[M.m]?effS(M.s)/12/ACC_T[M.m]:0; // cases par seconde²
+const spdAt=(M,sp,d,len)=>{const a=accOf(M);return a?Math.min(sp,Math.max(ACC_MIN,Math.sqrt(2*a*Math.max(0,Math.min(d,len-d))))):sp};
+// durée (secondes réelles) d'une étape de len cases à la vitesse de pointe sp, accélération et freinage compris
+function legSec(M,sp,len){const a=accOf(M);if(!a)return len/sp;const dA=sp*sp/(2*a);return len>=2*dA?len/sp+sp/a:2*Math.sqrt(len/a)}
 function computeTraffic(){countQuais();
   const cnt=new Map(),cc=new Map();
-  for(const v of G.vehs){if(v.st!=='run')continue;const R=LR[v.line];if(!R||!R.ok)continue;const lg=legOf(v,R);if(!lg||!lg.segL.length)continue;
+  for(const v of G.vehs){if(v.st!=='run')continue;const R=LR[v.line];if(!R||!R.ok)continue;const lg=legOf(v,R);if(!lg)continue;
+    // bateaux : comptés par carré de 3×3 cases d'eau (voir WCAP)
+    if(!lg.segL.length){if(VM[v.model].m==='sea'){const p=lg.pts[Math.min(lg.pts.length-1,Math.max(0,ptAt(lg,v.d)))],x=Math.floor(p[0]/3),y=Math.floor(p[1]/3),key='w'+(y*W+x);cc.set(key,(cc.get(key)||0)+1);setCk(v,key)}continue}
     const k=Math.min(v.k||0,lg.segL.length-1),id=lg.segL[k];cnt.set(id,(cnt.get(id)||0)+1);
     const L=LM.get(id);if(L&&L.mode==='road'){const p=lg.pts[k],i=tilePos(L).get(Math.floor(p[1])*W+Math.floor(p[0]));
       if(i!==undefined){const key=id+':'+((i/CELL)|0);cc.set(key,(cc.get(key)||0)+1);setCk(v,key)}else setCk(v,null)}else setCk(v,null)}
@@ -1462,7 +1496,8 @@ function computeTraffic(){countQuais();
   if(G.riv&&G.riv.lines.length){rivPaths();for(const rv of rivVehs()){const id=rv.r.tl&&rv.r.tl[rv.k];if(!id)continue;const L=LM.get(id);if(!L)continue;cnt.set(id,(cnt.get(id)||0)+1);
     const i=tilePos(L).get(Math.floor(rv.y)*W+Math.floor(rv.x));if(i!==undefined){const key=id+':'+((i/CELL)|0);cc.set(key,(cc.get(key)||0)+1)}}}
   TRAF=cnt;CONG=new Map();CELLF=new Map();const sum=new Map();
-  for(const [key,n] of cc){const [id,c]=key.split(':').map(Number),L=LM.get(id);if(!L)continue;const cap=cellCap(L,c);
+  for(const [key,n] of cc){if(key[0]==='w'){const cap=WCAP(+key.slice(1)),f=n<=cap+.5?1:Math.max(.25,(cap+.5)/n);CELLF.set(key,f);continue}
+    const [id,c]=key.split(':').map(Number),L=LM.get(id);if(!L)continue;const cap=cellCap(L,c);
     // tolérance d'un demi-véhicule : deux charrettes qui se suivent ne font pas un bouchon
     const f=n<=cap+.5?1:Math.max(.25,(cap+.5)/n);CELLF.set(key,f);if(f<1)sum.set(id,(sum.get(id)||0)+(1-f))}
   for(const L of G.links){let f;
@@ -1548,6 +1583,7 @@ function createLine(){
 let lastCls='couvert';
 function buyVeh(lineId,model,cls){
   const l=lineById(lineId),M=VM[model];if(!l||!M)return;
+  if(!fitsLine(M,l)){toast(`🚢 ${M.n} : trop grand pour ce trajet, qui passe par une rivière étroite. Prenez un bateau de rivière (gabare, péniche, vapeur à passagers…).`,true);return}
   if(M.m==='rail'&&LR[l.id]?.ok){const bl=blockingLink(l);if(bl){toast(`⛔ ${RAILL[bl.lvl||1].n} entre ${nodeName(bl.a)} et ${nodeName(bl.b)} : ${railCap(bl)} train(s) maximum. Améliorez la voie (évitement = 2 trains, double = sans limite).`,true);return}}
   const c=M.k==='pass'?'pass':(cls||lastCls);if(M.k==='cargo')lastCls=c;
   const wg=M.m==='rail'?Array(Math.min(3,M.mw)).fill(c):undefined,price=M.p+(wg?wg.length:0)*(M.wp||0);if(!can(price))return;spend(price);snd('buy');
@@ -1566,9 +1602,9 @@ function setWag(id,d){const v=G.vehs.find(x=>x.id===id);if(!v||!v.wg)return;cons
 function cycWag(id,i){const v=G.vehs.find(x=>x.id===id);if(!v||!v.wg||v.wg[i]===undefined||v.wg[i]==='pass')return;const cs=clsAvail();
   v.wg[i]=cs[(cs.indexOf(v.wg[i])+1)%cs.length];trimCargo(v);refresh()}
 function cycBody(id){const v=G.vehs.find(x=>x.id===id);if(!v||!v.body)return;const cs=clsAvail();v.body=cs[(cs.indexOf(v.body)+1)%cs.length];trimCargo(v);refresh()}
-function newestModel(M){const y=ery();return VEH.filter(x=>x.m===M.m&&x.k===M.k&&x.y<=y).sort((a,b)=>b.y-a.y)[0]||M}
+function newestModel(M,l){const y=ery();return VEH.filter(x=>x.m===M.m&&x.k===M.k&&x.y<=y&&fitsLine(x,l)).sort((a,b)=>b.y-a.y)[0]||M}
 // remplace par le modèle le plus récent du même type, en gardant la place sur la ligne et la composition
-function replaceVeh(id,silent){const v=G.vehs.find(x=>x.id===id);if(!v)return false;const M=VM[v.model],N=newestModel(M);
+function replaceVeh(id,silent){const v=G.vehs.find(x=>x.id===id);if(!v)return false;const M=VM[v.model],N=newestModel(M,lineById(v.line));
   const wg=v.wg?v.wg.slice(0,N.mw):undefined,cost=N.p+(wg?wg.length:0)*(N.wp||0),back=resale(v);
   if(G.money+back<cost){if(!silent)can(cost-back);return false}
   earn(back);spend(cost);const old=M.n;v.model=N.id;if(wg)v.wg=wg;v.born=G.month;v.bd=0;trimCargo(v);computeBlocked();
@@ -1795,7 +1831,11 @@ function draw(){
   // circulation : tronçons ralentis en orange / rouge
   for(const L of G.links){if(L.mode==='road')continue;const f=CONG.get(L.id)??1;if(f<.9)polyline(L.path,13,f<.6?'rgba(230,60,40,.45)':'rgba(245,160,40,.4)')}
   // routes : seulement la portion encombrée (cellule de CELL cases)
-  for(const [key,f] of CELLF){if(f>=.9)continue;const [id,c]=key.split(':').map(Number),L=LM.get(id);if(!L)continue;
+  for(const [key,f] of CELLF){if(f>=.9)continue;
+    // eau : les cases d'eau du carré 3×3 où les bateaux se gênent
+    if(key[0]==='w'){const c=+key.slice(1),x0=(c%W)*3,y0=((c/W)|0)*3;ctx.fillStyle=f<.6?'rgba(230,60,40,.38)':'rgba(245,160,40,.33)';
+      for(let j=0;j<3;j++)for(let i=0;i<3;i++){const x=x0+i,y=y0+j;if(x<W&&y<H&&ter[idx(x,y)]===3)ctx.fillRect(x*T,y*T,T,T)}continue}
+    const [id,c]=key.split(':').map(Number),L=LM.get(id);if(!L)continue;
     polyline(L.path.slice(Math.max(0,c*CELL-1),Math.min(L.path.length,(c+1)*CELL+1)),roadW(L)+6,f<.6?'rgba(230,60,40,.5)':'rgba(245,160,40,.45)')}
   if(view&&view.k==='links')for(const L of linksAt(view.x,view.y))polyline(L.path,14,'rgba(242,179,61,.45)');
   ctx.setLineDash([]);
@@ -1905,7 +1945,7 @@ function up(e){if(!ptrs.has(e.pointerId))return;if(ptrs.size===1&&!moved)tap(e.c
   if(ptrs.size===1){const p=[...ptrs.values()][0];p.sx=p.x;p.sy=p.y}}
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null});
 cv.addEventListener('wheel',e=>{e.preventDefault();const w=s2w(e.clientX,e.clientY);cam.z*=Math.exp(-e.deltaY*.0015);clampCam();cam.x=w.x-(e.clientX-vw/2)/cam.z;cam.y=w.y-(e.clientY-vh/2)/cam.z;clampCam()},{passive:false});
-function focusOn(x,y){if(vw>=760)return;const sy=(y*T-cam.y)*cam.z+vh/2,sx=(x*T-cam.x)*cam.z+vw/2;if(sy>vh*.36||sy<70||sx<20||sx>vw-20){cam.y=y*T-(vh*.26-vh/2)/cam.z;if(sx<20||sx>vw-20)cam.x=x*T;clampCam()}}
+function focusOn(x,y){if(QUIET)return;if(vw>=760)return;const sy=(y*T-cam.y)*cam.z+vh/2,sx=(x*T-cam.x)*cam.z+vw/2;if(sy>vh*.36||sy<70||sx<20||sx>vw-20){cam.y=y*T-(vh*.26-vh/2)/cam.z;if(sx<20||sx>vw-20)cam.x=x*T;clampCam()}}
 
 function tap(px,py){
   const w=s2w(px,py),tx=Math.floor(w.x/T),ty=Math.floor(w.y/T);
@@ -1978,7 +2018,7 @@ const SNDS={
   whistle:()=>{tone(1175,0,.45,'sine',.03);tone(1480,0,.45,'sine',.02)},
   tick:()=>tone(1000,0,.03,'sine',.025)};
 // n = nom du son ; gap = intervalle minimal entre deux sons identiques (s), pour ne pas saturer en vitesse ×8
-function snd(n,gap){const c=sndCtx();if(!c)return;const t=performance.now();if(t-(SND.last[n]||0)<(gap??.12)*1000)return;SND.last[n]=t;try{SNDS[n]()}catch(e){}}
+function snd(n,gap){if(QUIET)return;const c=sndCtx();if(!c)return;const t=performance.now();if(t-(SND.last[n]||0)<(gap??.12)*1000)return;SND.last[n]=t;try{SNDS[n]()}catch(e){}}
 // premier geste : débloque l'audio
 addEventListener('pointerdown',()=>{if(OPTS.snd)sndCtx()},{once:true});
 // ====================== UI ======================
@@ -1993,7 +2033,7 @@ function makeReport(desc,withSave,withShot){const R={vcReport:1,v:VER_TXT,at:new
   if(withSave&&G)R.save=serialize();
   if(withShot){try{const k=Math.min(1,900/cv.width),c=document.createElement('canvas');c.width=cv.width*k;c.height=cv.height*k;c.getContext('2d').drawImage(cv,0,0,c.width,c.height);R.shot=c.toDataURL('image/jpeg',.7)}catch(e){}}
   return R}
-function openView(v){view=v;renderView()}
+function openView(v){if(QUIET)return;view=v;renderView()}
 function refresh(){if(view)renderView(true)}
 function destOf(out){const a=[];if(GOOD_Y[out])a.push('les villes qui en ont besoin');Object.values(IND).filter(x=>(x.in||[]).includes(out)).forEach(x=>a.push(x.n));return a.join(', ')}
 function chainLine(k){const D=IND[k];return D.in?`${D.i} <b>${D.n}</b> : ${D.in.map(ci).join(' + ')} → ${ci(D.out)}`:`${D.i} <b>${D.n}</b> → ${ci(D.out)}`}
@@ -2158,7 +2198,7 @@ function renderView(keep){DIRTY=1;
     <p class="sub">Destination : ${destOf(D.out)}.</p>`;
   }
   else if(v.k==='line'){const l=lineById(v.id);if(!l){closeSheet();return}const R=LR[l.id],vs=G.vehs.filter(x=>x.line===l.id),y=ery(),S=lineStats(l);
-    const models=VEH.filter(m=>m.m===l.mode&&m.y<=y);
+    const models=VEH.filter(m=>m.m===l.mode&&m.y<=y),nar=lineNarrow(l);
     const slow=S.minL&&vs.some(x=>VM[x.model].s>S.minLim),cost=vs.reduce((a,x)=>a+runOf(x),0)*DF().run;
     const ml=l.minLoad||0,marg=(l.ply||0)-cost;
     h=`<div class="sh-h"><h3><span class="dot" style="background:${l.color}"></span>${esc(l.name)} ${MODE_I[l.mode]}</h3><button class="x" data-a="close">✕</button></div>
@@ -2170,6 +2210,9 @@ function renderView(keep){DIRTY=1;
     ${vs.some(x=>BLOCK.has(x.id))?`<p class="warn">⛔ ${vs.filter(x=>BLOCK.has(x.id)).length} train(s) bloqué(s) en gare : la voie est pleine. ${S.full?`<button class="btn s sm" data-a="olink" data-id="${S.full.id}">Améliorer la voie</button>`:''}</p>`:''}
     ${vs.some(x=>VM[x.model].elec)&&R&&!R.elecOK?`<p class="warn">⚡ Locomotive électrique à l’arrêt : toute la ligne doit être en voie électrifiée.</p>`:''}
     ${lineDiag(l,vs)}
+    ${(()=>{const M=vs.length&&VM[vs[0].model];if(!M||!R||!R.legs||!R.legs.length)return'';const sp=effS(M.s)/12;
+      let t=0,tf=0,len=0;for(const lg of R.legs){t+=legSec(M,sp,lg.len);tf+=lg.len/sp;len+=lg.len}const j=Math.round(t/MONTH_SEC*30),pct=Math.round(tf/t*100);
+      return`<div class="row"><span>⏱️ Tour complet de la ligne<br><span class="sub">${ACC_T[M.m]?(pct>=85?'vitesse de pointe atteinte sur l’essentiel du trajet':`accélérations et freinages : ${100-pct} % du temps perdu — ce véhicule rapide gagnerait à rouler sur plus long`):'départ immédiat'}</span></span><span class="r">${j<60?j+' jours':(j/30).toFixed(1).replace('.',',')+' mois'}</span></div>`})()}
     <div class="row"><span>Recette cette année</span><span class="r">${fmt(l.py)}</span></div>
     <div class="row"><span>Marge l’an passé<br><span class="sub">recette ${fmt(l.ply||0)} − entretien ${fmt(cost)}</span></span><span class="r"><b style="color:var(${marg>=0?'--good':'--bad'})">${fmt(marg)}</b></span></div>
     ${l.hq||l.lhq?`<div class="row"><span>📦 Apporté aux entrepôts<br><span class="sub">${fmtN(l.lhq||0)} l’an passé</span></span><span class="r">${fmtN(l.hq||0)}<br><span class="sub">cette année</span></span></div>`:''}
@@ -2179,7 +2222,7 @@ function renderView(keep){DIRTY=1;
     <div class="row"><span>Attendre au départ (arrêt 1)</span><span class="seg" style="margin:0">${[[0,'Non'],[.5,'50 %'],[1,'Plein']].map(([x,t])=>`<button class="${ml===x?'on':''}" data-a="lmin" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
     <div class="row"><span>Renouveler les véhicules usés</span><span class="seg" style="margin:0">${[[0,'Non'],[1,'Auto']].map(([x,t])=>`<button class="${(l.auto||0)===x?'on':''}" data-a="lauto" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
     <div class="sec">Véhicules (${vs.length})</div>
-    ${vs.map(x=>{const M=VM[x.model],ld=load(x),cap=capOf(x),age=ageOf(x),life=lifeOf(x),N=newestModel(M),old=age>life;
+    ${vs.map(x=>{const M=VM[x.model],ld=load(x),cap=capOf(x),age=ageOf(x),life=lifeOf(x),N=newestModel(M,l),old=age>life;
       const chips=M.m==='rail'?(M.k==='pass'?`<span>🚃 ${nWag(x)} / ${M.mw} wagons</span>`:(x.wg||[]).map((c,i)=>`<button class="chip" data-a="wcyc" data-id="${x.id}" data-i="${i}" title="${CLS[c].n}">${CLS[c].i}</button>`).join('')):(M.k==='cargo'?`<button class="chip" data-a="bcyc" data-id="${x.id}">${CLS[x.body||'couvert'].i} ${CLS[x.body||'couvert'].n}</button>`:'');
       return`<div class="veh" style="${v.veh===x.id?'background:#33414e;border-radius:8px;padding-left:6px':''}"><div class="i">${vehSVG(M)}<b>${esc(M.n)}</b>
       <span class="sub">${BLOCK.has(x.id)?'⛔ en attente de voie libre · ':''}${x.bd?'🔧 en panne · ':''}${x.ww?'⏳ attend son chargement · ':''}${ld}/${cap} ${x.cargo.map(b=>CARGO[b.t].i).join('')} · ${fmt(x.py)} cette année</span>
@@ -2190,8 +2233,9 @@ function renderView(keep){DIRTY=1;
     ${vs.some(x=>VM[x.model].k==='cargo')?'<p class="sub">Touchez un wagon ou une caisse pour changer son type (⛰️ vrac, 🪵 plateau, 📦 fourgon, 🛢️ citerne, 🐄 bétaillère).</p>':''}
     <div class="sec">Acheter</div>
     ${l.mode==='rail'&&S.full?`<p class="warn">⛔ Voie pleine (« ${RAILL[S.full.lvl||1].n} » : ${railCap(S.full)} train(s) max). Améliorez-la pour ajouter un train. <button class="btn s sm" data-a="olink" data-id="${S.full.id}">Améliorer</button></p>`:''}
+    ${nar?'<p class="sub">〰️ Ce trajet passe par une rivière étroite : seuls les bateaux de rivière y naviguent, et au-delà d’un bateau par tronçon ils se gênent et ralentissent.</p>':''}
     ${models.map(M=>{const rail=M.m==='rail',w=rail?Math.min(3,M.mw):0,price=M.p+w*(M.wp||0),u=M.k==='pass'?'places':'unités';
-      return`<div class="veh"><div class="i">${vehSVG(M)}<b>${M.k==='pass'?'👤':'📦'} ${esc(M.n)}${M.elec?' ⚡':''}</b><span class="sub">${rail?`${wcM(M)} ${u}/wagon · ${M.mw} wagons max`:`${capM(M)} ${u}`} · ${M.s} km/h${spK(M)>1.05?` <span title="dessiné moins vite, capacité augmentée d’autant">(×${String(spK(M)).replace('.',',')})</span>`:''} · entretien ${fmt(M.run)}/an</span></div><button class="btn sm" data-a="${M.k==='cargo'?'buyp':'buy'}" data-id="${l.id}" data-m="${M.id}" ${rail&&S.full?'disabled':''}>${fmtS(price)}${rail?'<br><small>+3 wagons</small>':''}</button></div>`}).join('')}
+      return`<div class="veh"><div class="i">${vehSVG(M)}<b>${M.k==='pass'?'👤':'📦'} ${esc(M.n)}${M.elec?' ⚡':''}${M.m==='sea'?(M.big?' 🌊':' 〰️'):''}</b><span class="sub">${M.m==='sea'?(M.big?'mer et grands fleuves · ':'passe en rivière · '):''}${rail?`${wcM(M)} ${u}/wagon · ${M.mw} wagons max`:`${capM(M)} ${u}`} · ${M.s} km/h${spK(M)>1.05?` <span title="dessiné moins vite, capacité augmentée d’autant">(×${String(spK(M)).replace('.',',')})</span>`:''} · entretien ${fmt(M.run)}/an</span></div><button class="btn sm" data-a="${M.k==='cargo'?'buyp':'buy'}" data-id="${l.id}" data-m="${M.id}" ${rail&&S.full||nar&&M.big?'disabled':''}>${nar&&M.big?'Trop grand<br><small>rivière étroite</small>':fmtS(price)}${rail?'<br><small>+3 wagons</small>':''}</button></div>`}).join('')}
     <div class="btns"><button class="btn d" data-a="dline" data-id="${l.id}">Supprimer la ligne</button></div>`;
   }
   else if(v.k==='buy'){const l=lineById(v.line),M=VM[v.model];if(!l||!M){closeSheet();return}const cs=clsAvail();if(!cs.includes(lastCls))lastCls=cs[0];
@@ -2493,7 +2537,7 @@ $('#money').addEventListener('click',()=>{if(view&&view.k==='fin'){closeSheet();
 $('#ctc').addEventListener('click',()=>{G.ct.offers.forEach(c=>c.seen=1);if(mode!=='view')setMode('view');openView({k:'goals'});setTimeout(()=>{const e=[...sheet.querySelectorAll('.sec')].find(x=>x.textContent.includes('Offres'));if(e)e.scrollIntoView({block:'start'})},50);updCtc()});
 $('#goal').addEventListener('click',()=>{if(mode!=='view')setMode('view');openView({k:scenOn()?'scen':'goals'})});
 document.querySelectorAll('#spd button').forEach(b=>b.addEventListener('click',()=>{if(G&&G.over){openView({k:'over'});return}speed=+b.dataset.s;document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',x===b))}));
-function toast(msg,big){const el=document.createElement('div');el.textContent=msg;if(big)el.className='big';$('#toast').appendChild(el);setTimeout(()=>el.remove(),big?5000:3200);while($('#toast').children.length>3)$('#toast').firstChild.remove()}
+function toast(msg,big){if(QUIET)return;const el=document.createElement('div');el.textContent=msg;if(big)el.className='big';$('#toast').appendChild(el);setTimeout(()=>el.remove(),big?5000:3200);while($('#toast').children.length>3)$('#toast').firstChild.remove()}
 updGoalChip.k=0;
 function updCtc(){const b=$('#ctc'),n=G&&!scenOn()?G.ct.offers.length:0;b.style.display=n?'block':'none';if(n){b.textContent=`📜 ${n} contrat${n>1?'s':''}`;b.classList.toggle('new',G.ct.offers.some(c=>!c.seen))}}
 function updGoalChip(){updCtc();const el=$('#goal'),g=curGoal();el.classList.toggle('scen',scenOn());
@@ -2524,6 +2568,7 @@ function renderHome(){const s=homeSt;let h='';
     ${fresh?'':homeBtn('cont','▶️','Continuer',`${G.scen&&!G.scen.free?scenById(G.scen.id).i+' '+esc(scenById(G.scen.id).t):esc(mapTitle())} · ${MONTHS[G.month%12]} ${year()} · ${fmtS(G.money)}`)}
     ${homeBtn('new','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit')}
     ${homeBtn('scen','⏱️','Partie courte','Scénarios de 5 à 30 minutes et défi chronométré')}
+    ${homeBtn('ia','🍿','Regarder l’IA jouer','Une compagnie robot bâtit son réseau sous vos yeux')}
     <div class="hrow">${homeBtn('saves','📂','Mes parties',slotIdx().length+' sauvegardée(s)')}${homeBtn('rec','🏆','Records','')}</div>
     <div class="hrow">${homeBtn('help','❓','Comment jouer','')}${homeBtn('opts','⚙️','Options','')}</div>
     ${homeBtn('imp','📥','Importer une partie','Coller un texte de sauvegarde exporté')}
@@ -2532,7 +2577,7 @@ function renderHome(){const s=homeSt;let h='';
     const picks=['Limoges','Paris','Lyon','Marseille','Bordeaux','Lille','Strasbourg','Brest','Grenoble','Toulouse','Nantes','Clermont-Ferrand'].map(n=>frCommunes().find(c=>c.n===n)).filter(Boolean);
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Nouvelle partie</h2></div>
     <div class="hsec">1. Type de partie</div>
-    <div class="hgrid">${homeBtn('sbx','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit',{on:!s.sb})}${homeBtn('scen','⏱️','Partie courte','Scénario de 5 à 30 min')}${homeBtn('scen','🏁','Défi chronométré','Score en 10 minutes')}${DEV?homeBtn('sb','🧪','Bac à sable','Test : argent illimité, saut dans le temps',{on:!!s.sb}):''}</div>
+    <div class="hgrid">${homeBtn('sbx','🗺️','Partie libre','Longue, sauvegardée, la carte s’agrandit',{on:!s.sb&&!s.ai})}${homeBtn('aim','🍿','L’IA joue','Elle bâtit seule, vous regardez',{on:!!s.ai})}${homeBtn('scen','⏱️','Partie courte','Scénario de 5 à 30 min')}${homeBtn('scen','🏁','Défi chronométré','Score en 10 minutes')}${DEV?homeBtn('sb','🧪','Bac à sable','Test : argent illimité, saut dans le temps',{on:!!s.sb&&!s.ai}):''}</div>
     <div class="hsec">2. Carte</div>
     <div class="hgrid">${homeBtn('map','🎲','Monde imaginaire','Différent à chaque partie',{on:!mk,data:'data-m=""'})}${homeBtn('map','🗺️','France entière','Essai : toute la métropole (≈ 2 km par case)',{on:mk.endsWith(':France'),data:'data-m="fr:2.4500:46.6000:1000:France"'})}${homeBtn('fcom','🇫🇷',M&&!mk.endsWith(':France')?M+' et ses environs':'Une commune de France',M?'Vraies communes, rivières, côtes, relief':'Choisissez ci-dessous',{on:!!mk&&!mk.endsWith(':France')})}</div>
     ${mk.endsWith(':France')?`<p class="hsub">📍 Point de départ : <b>${s.start?esc(s.start[2]):'centre de la France (Vesdun, Cher)'}</b> — choisissez une commune ci-dessous pour commencer ailleurs.</p>`:''}
@@ -2541,6 +2586,7 @@ function renderHome(){const s=homeSt;let h='';
     <div class="hsec">3. Taille de la carte${mk?'':' (cartes de France)'}</div>
     <div class="hgrid">${[[50,'▫️','Petite région'],[100,'⬜','Un département'],[200,'⬛','Une région'],[400,'🟫','Plusieurs régions']].map(([k,i,t])=>homeBtn('km',i,k+' km',t+(k===400?' · essai':''),{on:(s.km||100)===k,dis:!mk||mk.endsWith(':France'),data:`data-k="${k}"`})).join('')}</div>
     <p class="hsub">Plus la carte est grande, plus chaque case couvre de terrain (100 km : ≈ 200 m par case ; 400 km : ≈ 800 m) et plus les villes proches sont regroupées.</p>
+    ${s.ai?'<p class="hsub">🍿 L’IA partira de la commune choisie (ou du point de départ sur la France entière). Elle n’est jamais sauvegardée : votre partie reste intacte.</p>':''}
     <div class="hsec">4. Époque de départ</div>
     <div class="hgrid">${[[1850,'🐎','Diligences et vapeur'],[1900,'🏭','Belle Époque'],[1950,'🚗','Trente Glorieuses']].map(([y,i,t])=>homeBtn('era',i,String(y),t+(y>1850&&!s.sb?' · bac à sable seulement':''),{on:(s.era||1850)===y,dis:y>1850&&!s.sb,data:`data-y="${y}"`})).join('')}</div>
     <div class="hsec">5. Difficulté</div>
@@ -2548,7 +2594,7 @@ function renderHome(){const s=homeSt;let h='';
     <div class="hsec">6. Options</div>
     ${homeBtn('tech','⚙️','Progrès technique accéléré '+(OPTS.tech?'✅':'⛔'),'Chaque étape réussie avance de 2 ans les inventions ; le calendrier ne saute jamais')}
     ${hadLocal||G.stations.length?'<p class="hsub">La partie en cours reste dans 📂 Mes parties.</p>':''}
-    <button class="hgo" data-h="go">▶️ Commencer</button>`}
+    <button class="hgo" data-h="go">${s.ai?'🍿 Lancer l’IA':'▶️ Commencer'}</button>`}
   else if(s.p==='scen'){
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Partie courte</h2></div>
     <p class="hsub">Un objectif, une carte et une durée imposés. La durée est donnée à vitesse ×1 (1 minute = 3 mois de jeu) : la pause ne compte pas, les vitesses ×2 à ×8 l’accélèrent.</p>
@@ -2578,6 +2624,7 @@ function renderHome(){const s=homeSt;let h='';
     h=`<div class="hhead"><button class="hback" data-h="main">‹</button><h2>Options</h2></div>
     ${homeBtn('tech','⚙️','Progrès technique accéléré '+(OPTS.tech?'✅':'⛔'),'Pour les nouvelles parties (se change aussi en cours de partie, dans le menu)')}
     ${homeBtn('perf','📊','Afficher les performances '+(OPTS.perf?'✅':'⛔'),'Images par seconde et temps de calcul, en haut à gauche (pour les tests)')}
+    ${homeBtn('vdoux','🚄','Vitesses '+(OPTS.vdoux?'adoucies':'réelles'),OPTS.vdoux?'Trains rapides et avions ralentis à l’écran, capacité augmentée d’autant (même rendement)':'Trains et avions à leur vraie vitesse, avec accélération et freinage visibles')}
     ${homeBtn('snd','🔊','Sons '+(OPTS.snd?'✅':'⛔'),'Petits sons discrets : livraison, construction, achat, étape, alerte')}
     ${homeBtn('eco','🔋','Économie de batterie '+(OPTS.eco?'✅':'⛔'),'30 images/s au plus, plus de dessin quand le jeu est en pause et que vous ne touchez à rien')}`}
   home.innerHTML=`<div class="hin">${h}</div>`;home.classList.add('open');
@@ -2588,12 +2635,13 @@ function syncSpd(){document.querySelectorAll('#spd button').forEach(x=>x.classLi
 const HACT={
   main:()=>{homeSt.p='main';renderHome()},new:()=>{homeSt.p='new';renderHome()},scen:()=>{homeSt.p='scen';renderHome()},opts:()=>{homeSt.p='opts';renderHome()},
   rec:()=>{homeSt.p='rec';renderHome()},
-  sb:()=>{homeSt.sb=true;renderHome()},sbx:()=>{homeSt.sb=false;homeSt.era=1850;renderHome()},era:d=>{homeSt.era=+d.y;renderHome()},saves:()=>{homeSt.p='saves';renderHome()},
+  sb:()=>{homeSt.sb=true;homeSt.ai=false;renderHome()},sbx:()=>{homeSt.sb=false;homeSt.ai=false;homeSt.era=1850;renderHome()},aim:()=>{homeSt.ai=true;homeSt.sb=false;homeSt.era=1850;renderHome()},era:d=>{homeSt.era=+d.y;renderHome()},saves:()=>{homeSt.p='saves';renderHome()},
   sgo:d=>{if(G&&(G.stations.length||hadLocal))saveLocal();scenStart(d.id)},
   load:d=>{if(G)saveLocal();if(loadSlot(d.id)){homeSpeed=G.scen&&!G.scen.free&&G.scen.done!=null?0:1;hideHome();toast('📂 Partie chargée')}},
   sdel:d=>{const b=home.querySelector(`[data-h="sdel"][data-id="${d.id}"]`);if(b&&!b.dataset.c){b.dataset.c=1;b.textContent='Supprimer ?';return}delSlot(d.id);renderHome()},
   free:()=>{if(G.scen){G.scen.free=true;const old=G.slot;G.slot=null;saveLocal();if(old&&old!==G.slot)delSlot(old)}homeSpeed=1;hideHome();toast('🗺️ Partie libre : plus de limite de temps')},
   eco:()=>{OPTS.eco=!OPTS.eco;saveOpts();renderHome()},
+  vdoux:()=>{OPTS.vdoux=!OPTS.vdoux;saveOpts();if(typeof recomputeAll==='function')recomputeAll();renderHome()},
   snd:()=>{OPTS.snd=!OPTS.snd;saveOpts();if(OPTS.snd)snd('tick',0);renderHome()},
   cont:()=>{if(G.scen&&!G.scen.free&&G.scen.done!=null){homeSt.p='end';renderHome();return}hideHome()},help:()=>{hideHome();speed=0;syncSpd();openView({k:'help'})},imp:()=>{hideHome();speed=0;syncSpd();openView({k:'io',mode:'import'})},
   map:d=>{if((homeSt.map||'').endsWith(':France')&&d.m&&!d.m.endsWith(':France')){const P=d.m.split(':');homeSt.start=[+P[1],+P[2],P.slice(4).join(':')];renderHome();return}
@@ -2601,7 +2649,9 @@ const HACT={
   fcom:()=>{if((homeSt.map||'').endsWith(':France')){const c=homeSt.start;homeSt.map=c?frKey(frCommunes().find(x=>x.n===c[2])||{n:c[2],lon:c[0],lat:c[1]},homeSt.km||100):'';homeSt.start=null;renderHome()}},
   km:d=>{homeSt.km=+d.k;if(homeSt.map&&!homeSt.map.endsWith(':France')){const P=homeSt.map.split(':');P[3]=d.k;homeSt.map=P.join(':')}renderHome()},diff:d=>{homeSt.diff=d.d;renderHome()},
   tech:()=>{OPTS.tech=!OPTS.tech;saveOpts();renderHome()},perf:()=>{OPTS.perf=!OPTS.perf;saveOpts();$('#perf').style.display=OPTS.perf?'block':'none';renderHome()},
-  go:()=>{if(G&&(G.stations.length||hadLocal))saveLocal();newGame(0,homeSt.diff||'normal',homeSt.map||'',(homeSt.map||'').endsWith(':France')?homeSt.start:null);G.techOff=!OPTS.tech;G.lastEry=ery();
+  ia:()=>{homeSt.p='new';homeSt.ai=true;homeSt.sb=false;homeSt.era=1850;renderHome();home.scrollTop=0},
+  go:()=>{if(homeSt.ai){const m=homeSt.map||'';return aiPlay({map:m,diff:homeSt.diff||'normal',start:m.endsWith(':France')?homeSt.start:null})}
+    if(G&&(G.stations.length||hadLocal))saveLocal();newGame(0,homeSt.diff||'normal',homeSt.map||'',(homeSt.map||'').endsWith(':France')?homeSt.start:null);G.techOff=!OPTS.tech;G.lastEry=ery();
     if(homeSt.sb){G.sb=1;G.money=Math.max(G.money,1e8);if((homeSt.era||1850)>1850)sbGoto(homeSt.era)}
     closeSheet();saveLocal();hadLocal=true;homeSpeed=1;hideHome();if(G.sb)toast('🧪 Bac à sable : menu ☰ → 🧪 pour avancer le temps',true);
     if(!OPTS.tutoDone&&!G.sb)tutoStart();else if(!OPTS.seenHelp){OPTS.seenHelp=true;saveOpts();speed=0;syncSpd();openView({k:'help'})}},
@@ -2901,6 +2951,292 @@ function vehSVG(M){const c=M.col||(M.k==='pass'?'#c8553d':'#4a6b8a'),y=M.y,W2=72
     else if(y<1955)g=`<rect x="8" y="12" width="56" height="6" rx="3" fill="#dfe4ea"/><rect x="26" y="8" width="24" height="14" rx="2" fill="#c8ced6"/><circle cx="30" cy="10" r="3" fill="#555"/><circle cx="46" cy="10" r="3" fill="#555"/><path d="M62 12 L68 6 L68 15 Z" fill="${c}"/><rect x="12" y="14" width="40" height="1.5" fill="${c}"/>`;
     else g=`<path d="M4 15 Q4 11 10 11 L62 11 Q70 12 70 15 Q70 18 62 19 L10 19 Q4 19 4 15 Z" fill="#f4f6f8"/><path d="M28 15 L44 15 L36 27 Z" fill="#c8ced6"/><path d="M58 11 L66 3 L68 11 Z" fill="${c}"/><rect x="12" y="13" width="40" height="1.5" fill="${c}"/>${M.cap>=200?'<path d="M10 11 Q14 7 22 8 L22 11 Z" fill="#dfe4ea"/>':''}`}
   return`<svg class="vimg" viewBox="0 0 ${W2} ${H2}" width="${W2}" height="${H2}" aria-hidden="true">${g}</svg>`}
+// ====================== IA : JOUEUR ROBOT ======================
+// Le même robot sert au banc d'essai d'équilibrage (tests/bot.js, tools/banc_essai.py), au mode spectateur
+// et pourra servir à la compagnie rivale. Ce n'est pas une IA qui apprend : ce sont des règles écrites à la main.
+//
+// 0.11.3 : le robot raisonne en rentabilité.
+//  • Chantiers : il dresse la liste des projets possibles (voyageurs entre deux villes, marchandise vers un acheteur,
+//    matière qui manque à une usine), pour chaque mode (route, rail, bateau) ; il estime le coût (tracé réel, gares,
+//    véhicules) et le bénéfice annuel (flux, capacité et vitesse des véhicules, tarifs, entretien), puis retient le
+//    meilleur sur 8 ans. Il peut emprunter pour un projet qui se rembourse vite.
+//  • Entretien et amélioration : quais en plus quand des véhicules attendent, revêtement ou voie plus rapide quand les
+//    véhicules sont bridés, élargissement des routes encombrées, évitement ou voie double quand un train bloque,
+//    wagons en plus, véhicules remplacés par un modèle nettement meilleur, rénovation des voies usées.
+// opt.eager (mode spectateur) : l'IA met de côté pour explorer au lieu de tout dépenser en chantiers.
+// opt.simple : ancien robot « au plus proche » (0.11.2), gardé pour comparaison au banc d'essai.
+
+// ---------- modèle économique (portée du jeu : utilise directement G, LR, LM, CONGA…) ----------
+const IA_YR=12*MONTH_SEC, IA_H=8;
+// correction mesurée au banc (recette réelle ÷ prévue, 4 cartes, 14 ans) : encombrement, pentes, attentes en gare, voyageurs partagés
+const IA_K={p:{road:.6,rail:1,sea:1},c:{road:.85,rail:.9,sea:1}}; // secondes réelles par an ; horizon de rentabilité (ans)
+const iaSpd=(M,vmax)=>effS(Math.min(M.s,vmax||M.s))/12; // cases parcourues par seconde
+const iaNw=M=>M.m==='rail'?Math.min(3,M.mw):0; // wagons à l'achat
+const iaPrice=M=>M.p+iaNw(M)*(M.wp||0), iaRun=M=>(M.run+iaNw(M)*(M.wr||0))*DF().run;
+const iaPer=M=>M.m==='rail'?wcM(M)*iaNw(M):capM(M);
+// meilleur nombre de véhicules et bénéfice annuel d'une liaison
+function iaPlan(M,len,unit,fAB,fBA,vmax,nmax){
+  const trips=IA_YR/(2*legSec(M,iaSpd(M,vmax),len)+8),cap1=iaPer(M)*trips,R=[];
+  for(let n=1;n<=nmax;n++){const moved=Math.min(fAB,n*cap1*.8)+Math.min(fBA,n*cap1*.8),rev=moved*unit;R.push({n,rev,profit:rev-n*iaRun(M),cap1,price:n*iaPrice(M)})}
+  return R}
+const iaCoast=(x,y,r)=>{for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const a=x+i,b=y+j;if(a>=0&&b>=0&&a<W&&b<H&&ter[idx(a,b)]===3)return true}return false};
+// estimation : pour l'eau, le meilleur bateau de rivière (un gros navire ne sera pris que si le trajet le permet)
+const iaBest=(m,k)=>VEH.filter(M=>M.m===m&&M.k===k&&M.y<=ery()&&(!M.elec||m!=='rail')&&!M.big).sort((a,b)=>b.y-a.y)[0];
+const iaLinksOf=l=>{const R=LR[l.id];return R&&R.links?R.links.map(i=>LM.get(i)).filter(Boolean):[]};
+const iaLineInc=l=>{const age=G.month-(l.born??0);return age>=14?(l.ply||0):(l.py||0)*12/Math.max(1,G.month%12||12)};
+const iaLineRun=l=>G.vehs.filter(v=>v.line===l.id).reduce((a,v)=>a+runOf(v),0)*DF().run;
+const iaMid=L=>{const p=L.path||[],a=p[0],b=p[p.length-1];return a&&b?[{x:a[0],y:a[1]},{x:b[0],y:b[1]}]:[null,null]};
+
+function mkBot(hook, opt = {}){
+  let saving = -1, idle = 0, nothingLeft = false; // idle : trimestres d'affilée sans chantier possible → on économise pour une concession
+  const V = window.__vc;
+  const G = () => V.G;
+  const vis = t => G().par[((t.y / 32) | 0) * 16 + ((t.x / 32) | 0)];
+  const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const year = () => 1850 + Math.floor(G().month / 12);
+  const VMm = id => V.VEH.find(m => m.id === id);
+  const best = (mode, k) => V.VEH.filter(m => m.m === mode && m.k === k && m.y <= V.ery()).sort((a, b) => b.y - a.y)[0];
+  const stAt = (x, y, kind) => { for (let r = 0; r < 6; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const ex = G().stations.find(s => Math.abs(s.x - x - dx) <= 0 && Math.abs(s.y - y - dy) <= 0 && s.kind === kind); if (ex) return ex;
+    const n = G().stations.length; V.doBuildStation(x + dx, y + dy, kind); if (G().stations.length > n) return G().stations[n]; } return null; };
+  // gare qui dessert l'industrie d (case à distance ≤ portée de son carré 2×2)
+  const stFor = (d, kind) => { const ex = G().stations.find(s => s.kind === kind && s.ci.includes(d.id)); if (ex) return ex; const r = kind === 'rail' ? 3 : 2;
+    for (let k = 1; k <= r; k++) for (const [dx, dy] of [[k + 1, 0], [-k, 0], [0, k + 1], [0, -k], [k + 1, 1], [-k, 1], [1, k + 1], [1, -k]]) {
+      const n = G().stations.length; V.doBuildStation(d.x + dx, d.y + dy, kind); if (G().stations.length > n) { const s = G().stations[n]; if (s.ci.includes(d.id)) return s; } } return null; };
+  const near = (x, y, kind, r) => G().stations.find(s => s.kind === kind && Math.max(Math.abs(s.x - x), Math.abs(s.y - y)) <= r);
+  const link = (A, B, m, lvl = 1) => { if (m === 'sea') return !!legBetween(A.id, B.id, 'sea'); const p = V.findPath(A, B, m); if (!p) return false; const b = V.build(); b.a = A; b.b = B; b.mode = m; b.lvl = lvl; b.eco = p; b.dir = null; b.route = 'eco'; b.over = false; b.eng = false;
+    V.buildPathOf(); if (!G().sb && G().money - b.cost < 30000) return false; V.ACT.blink(); return true; };
+  const mkLine = (stops, m) => { V.draft = { stops: stops.map(s => s.id), mode: m }; V.createLine(); const l = G().lines[G().lines.length - 1]; l.auto = 1; return V.LR()[l.id]?.ok ? l : null; };
+  const linked = (A, B) => G().lines.some(l => l.stops.includes(A.id) && l.stops.includes(B.id));
+  const stats = { built: [], mode: {} }, note = (txt, A, B) => { stats.built.push(`${year()} ${txt}`); if (hook) hook(txt, A, B); }, failed = new Map(); // projets ratés : on ne les retente pas avant 5 ans
+  const bad = k => (failed.get(k) ?? -1e9) > G().month - 60, fail = k => { failed.set(k, G().month); return false; };
+  function passProject() {
+    const T = G().towns.filter(vis).sort((a, b) => b.pop - a.pop).slice(0, 14); let pick = null, pv = 0;
+    for (const a of T) for (const b of T) { if (a.id >= b.id) continue; const d = d2(a, b); if (d < 8 || d > 55) continue;
+      const v = Math.min(a.pop, b.pop) * Math.min(d, 30); if (v > pv && !bad('p' + a.id + '-' + b.id) && !G().lines.some(l => l.stops.some(id => { const s = V.G.stations.find(x => x.id === id); return s && s.ct.includes(a.id); }) && l.stops.some(id => { const s = V.G.stations.find(x => x.id === id); return s && s.ct.includes(b.id); }))) { pv = v; pick = [a, b, d]; } }
+    if (!pick) return false; const [a, b, d] = pick; const m = d > 30 && G().money > 500000 ? 'rail' : 'road', key = 'p' + a.id + '-' + b.id;
+    const A = near(a.x, a.y, m, 4) || stAt(a.x, a.y, m), B = near(b.x, b.y, m, 4) || stAt(b.x, b.y, m); if (!A || !B) return fail(key);
+    if (!link(A, B, m)) return fail(key); const l = mkLine([A, B], m); if (!l) return fail(key);
+    const M = best(m, 'pass'); for (let i = 0; i < 2; i++) V.buyVeh(l.id, M.id); note(`${m === 'rail' ? '🛤️' : '🛣️'} Voyageurs ${a.name} – ${b.name}`, A, B); return true;
+  }
+  function cargoProject() {
+    const srv = new Set(); for (const l of G().lines) for (const id of l.stops) srv.add(id);
+    const inds = G().inds.filter(d => d.on && !d.closed && vis(d) && (d.prod > 0 || !V.IND[d.type].in)); let pick = null, pv = 0;
+    for (const d of inds) { const out = V.IND[d.type].out; if (V.cargoYear(out) > V.ery()) continue;
+      // déjà desservie si une ligne avec véhicules adaptés part de sa gare vers un arrêt qui accepte sa production
+      if (G().stations.some(s => srv.has(s.id) && s.ci.includes(d.id) && G().lines.some(l => l.stops.includes(s.id) && G().vehs.some(v => v.line === l.id && v.body === V.CLS_OF[out])
+        && l.stops.some(id => id !== s.id && V.Hof(G().stations.find(x => x.id === id), out) < Infinity)))) continue;
+      const dests = [...G().inds.filter(e => e.on && !e.closed && vis(e) && (V.IND[e.type].in || []).includes(out)).map(e => ({ x: e.x, y: e.y, k: 'ind', d: e })),
+        ...G().towns.filter(t => vis(t) && t.needs.includes(out)).map(t => ({ x: t.x, y: t.y, k: 'town' }))];
+      for (const e of dests) { const dd = d2(d, e); if (dd < 6 || dd > 45 || bad('c' + d.id + '-' + e.x + ',' + e.y)) continue; const v = (d.prod || 20) * Math.min(dd, 30) * (e.k === 'ind' ? 1.2 : 1); if (v > pv) { pv = v; pick = [d, e, dd, out]; } } }
+    if (!pick) return false; const [d, e, dd, out] = pick; const m = dd > 30 && G().money > 600000 ? 'rail' : 'road', key = 'c' + d.id + '-' + e.x + ',' + e.y;
+    const A = stFor(d, m), B = e.k === 'town' ? (near(e.x, e.y, m, 4) || stAt(e.x, e.y, m)) : stFor(e.d, m); if (!A || !B || A === B) return fail(key);
+    if (!A.ci.includes(d.id)) return fail(key);
+    if (!link(A, B, m)) return fail(key); const l = linked(A, B) ? G().lines.find(l => l.stops.includes(A.id) && l.stops.includes(B.id) && l.mode === m) : mkLine([A, B], m); if (!l) return fail(key);
+    const M = best(m, 'cargo'); for (let i = 0; i < 2; i++) V.buyVeh(l.id, M.id, V.CLS_OF[out]); note(`${m === 'rail' ? '🛤️' : '🛣️'} ${V.CARGO[out].i} ${V.CARGO[out].n} : ${d.name} → ${e.k === 'town' ? G().towns.find(t => t.x === e.x && t.y === e.y)?.name : e.d.name}`, A, B); return true;
+  }
+  // usine à deux entrées qui manque d'une matière : on lui amène depuis le producteur le plus proche, même s'il livre déjà ailleurs
+  function inputProject() {
+    for (const e of G().inds.filter(e => e.on && !e.closed && vis(e) && (V.IND[e.type].in || []).length > 1)) {
+      const ins = V.IND[e.type].in; if (!ins.some(t => (e.stock[t] || 0) > 0)) continue;
+      for (const t of ins) { if ((e.stock[t] || 0) > 0) continue; const key = 'i' + e.id + t; if (bad(key)) continue;
+        const src = G().inds.filter(d => d.on && !d.closed && vis(d) && V.IND[d.type].out === t && d !== e).sort((a, b) => d2(a, e) - d2(b, e))[0];
+        if (!src || d2(src, e) > 60) { fail(key); continue; } const m = d2(src, e) > 30 && G().money > 600000 ? 'rail' : 'road';
+        const A = stFor(src, m), B = stFor(e, m); if (!A || !B || A === B) { fail(key); continue; }
+        if (!link(A, B, m)) { fail(key); continue; } const l = G().lines.find(l => l.mode === m && l.stops.length === 2 && l.stops.includes(A.id) && l.stops.includes(B.id)) || mkLine([A, B], m); if (!l) { fail(key); continue; }
+        const M = best(m, 'cargo'); for (let i = 0; i < 2; i++) V.buyVeh(l.id, M.id, V.CLS_OF[t]); fail(key); note(`${m === 'rail' ? '🛤️' : '🛣️'} ${V.CARGO[t].i} ${V.CARGO[t].n} : ${src.name} → ${e.name}`, A, B); return true; } }
+    return false; }
+  function renovate() { if (!V.wearOf) return; for (const L of G().links) { if (V.wearOf(L) > .08 && G().money > V.renoCost(L) * 3 + 50000) V.ACT.reno({ id: L.id }); } }
+  function manage() { renovate();
+    for (const l of G().lines) { const vs = G().vehs.filter(v => v.line === l.id); if (!vs.length) continue; const M = VMm(vs[0].model);
+      const cap = M.m === 'rail' ? (M.wc || 0) * 3 : M.cap; let waiting = 0;
+      for (const id of l.stops) { const s = G().stations.find(x => x.id === id); if (!s) continue; for (const t in s.pool) { if (M.k === 'pass' ? t === 'pass' : (t !== 'pass' && V.CLS_OF[t] === vs[0].body)) waiting = Math.max(waiting, s.pool[t]); } }
+      if (opt.simple && waiting > cap * 2.5 && vs.length < 8 && G().money > M.p * 2 + 50000 && !(idle > 0 && saving >= 0)) V.buyVeh(l.id, M.id, vs[0].body);
+      const cost = vs.reduce((a, v) => a + M.run, 0); if (G().month - (l.born ?? 0) > 24 && (l.ply || 0) < cost * .5 && vs.length > 1) V.sellVeh(vs[vs.length - 1].id); }
+    if (!(idle > 0 && saving >= 0)) improve();
+  }
+  function explore() { const buy = G().tokens < 1;
+    if (opt.eager) { const c = buy ? V.buyCost() : V.parcelCost(); if (G().money < c + 40000) { if (idle > 0 && saving < 0) saving = G().month; return; } saving = -1; }
+    else if (buy && G().money < V.buyCost() * 2.5) return; let bp = -1, bv = -1; for (let p = 0; p < 256; p++) { if (G().par[p] || !V.parcelAdj(p)) continue;
+      const x0 = (p % 16) * 32, y0 = ((p / 16) | 0) * 32, v = G().towns.filter(t => t.x >= x0 && t.x < x0 + 32 && t.y >= y0 && t.y < y0 + 32).reduce((a, t) => a + t.pop, 0) + G().inds.filter(d => d.x >= x0 && d.x < x0 + 32 && d.y >= y0 && d.y < y0 + 32).length * 400;
+      if (v > bv) { bv = v; bp = p; } } if (bp >= 0) V.unlockParcel(bp, buy); }
+
+  // ================= 0.11.3 : chantiers choisis par rentabilité =================
+  const reserve = () => 30000 + G().vehs.reduce((a, v) => a + runOf(v), 0) / 4;   // trois mois de frais de roulement
+  const townOf = st => st && st.ct.length ? G().towns[st.ct[0]] : null;
+  // villes déjà desservies depuis la ville a (pour partager ses voyageurs entre destinations)
+  const destsOf = a => { const S = new Set(); for (const l of G().lines) { const sts = l.stops.map(id => V.G.stations.find(x => x.id === id)).filter(Boolean);
+      if (!sts.some(s => s.ct.includes(a.id))) continue; for (const s of sts) for (const t of s.ct) if (t !== a.id) S.add(t); } return S; };
+  const pairLinked = (a, b) => G().lines.some(l => { const sts = l.stops.map(id => V.G.stations.find(x => x.id === id)).filter(Boolean); return sts.some(s => s.ct.includes(a.id)) && sts.some(s => s.ct.includes(b.id)); });
+  function candidates() {
+    const C = [], y = V.ery(), T = G().towns.filter(vis).sort((a, b) => b.pop - a.pop).slice(0, 16);
+    const modes = (k, from, to) => { const ms = ['road']; if (iaBest('rail', k) && G().money + 300000 > 150000) ms.push('rail');
+      if (iaBest('sea', k) && iaCoast(from.x, from.y, 3) && iaCoast(to.x, to.y, 3)) ms.push('sea'); return ms; };
+    // voyageurs : deux villes pas encore reliées
+    for (const a of T) for (const b of T) { if (a.id >= b.id) continue; const d = d2(a, b); if (d < 7 || d > 90 || pairLinked(a, b)) continue;
+      const gw = (x, t) => t.pop / Math.pow(1 + d2(x, t) / 40, 1.3), part = (x, t) => { const D = [...destsOf(x)].map(i => G().towns[i]).filter(Boolean); if (!D.length) return 1;
+        const w = gw(x, t); return .3 * w / (w + D.reduce((s, u) => s + gw(x, u), 0)); };
+      const fAB = a.pop * 1.25 * part(a, b), fBA = b.pop * 1.25 * part(b, a);
+      for (const m of modes('pass', a, b)) C.push({ k: 'p', key: 'p' + a.id + '-' + b.id + m, m, M: iaBest(m, 'pass'), cls: 'pass', from: a, to: b, d, fAB, fBA, unit: V.CARGO.pass.r * d * DF().rev,
+        label: `Voyageurs ${a.name} – ${b.name}` }); }
+    // marchandises : producteur pas encore desservi → acheteur ; matière qui manque à une usine (bonus : elle débloque sa production)
+    const srv = new Set(); for (const l of G().lines) if (G().vehs.some(v => v.line === l.id)) for (const id of l.stops) srv.add(id);
+    const served = (d, out) => G().stations.some(s => srv.has(s.id) && s.ci.includes(d.id) && G().lines.some(l => l.stops.includes(s.id) && G().vehs.some(v => v.line === l.id && (v.body === V.CLS_OF[out] || (v.wg || []).includes(V.CLS_OF[out])))
+        && l.stops.some(id => id !== s.id && V.Hof(G().stations.find(x => x.id === id), out) < Infinity)));
+    const missing = new Map(); for (const e of G().inds.filter(e => e.on && !e.closed && vis(e) && (V.IND[e.type].in || []).length > 1)) { const ins = V.IND[e.type].in;
+      if (ins.some(t => (e.stock[t] || 0) > 0)) for (const t of ins) if (!(e.stock[t] > 0)) missing.set(e.id + t, 1); }
+    for (const d of G().inds.filter(d => d.on && !d.closed && vis(d) && (d.prod > 0 || !V.IND[d.type].in))) { const out = V.IND[d.type].out; if (!out || V.cargoYear(out) > y) continue;
+      const F = Math.max(d.prod || 0, V.IND[d.type].base || 12) * 12, sv = served(d, out);
+      const dests = [...G().inds.filter(e => e.on && !e.closed && vis(e) && (V.IND[e.type].in || []).includes(out)).map(e => ({ x: e.x, y: e.y, k: 'ind', d: e, name: e.name, bonus: missing.has(e.id + out) ? 1.6 : 1.25 })),
+        ...G().towns.filter(t => vis(t) && t.needs.includes(out)).map(t => ({ x: t.x, y: t.y, k: 'town', t, name: t.name, bonus: 1 }))];
+      for (const e of dests) { if (sv && e.bonus < 1.6) continue; const dd = d2(d, e); if (dd < 5 || dd > 80) continue;
+        const need = e.k === 'town' ? Math.max(1, Math.round(e.t.pop * (NEED_Y[out] || .1))) : Infinity, f = Math.min(F, need) + Math.max(0, F - need) * .25;
+        for (const m of modes('cargo', d, e)) C.push({ k: 'c', key: 'c' + d.id + '-' + e.x + ',' + e.y + m, m, M: iaBest(m, 'cargo'), cls: V.CLS_OF[out], out, from: d, to: e, d: dd, fAB: f * e.bonus, fBA: 0,
+          unit: V.CARGO[out].r * dd * DF().rev, label: `${V.CARGO[out].i} ${V.CARGO[out].n} : ${d.name} → ${e.name}` }); } }
+    return C.filter(c => c.M && !bad(c.key));
+  }
+  // coût de construction : estimation rapide, puis tracé réel pour les meilleurs candidats
+  const LVL = { road: 1, rail: 1, sea: 0 };
+  function costOf(c, exact) { const st = c.m === 'road' ? 2 * 6000 : c.m === 'rail' ? 2 * 15000 : 2 * 20000;
+    if (c.m === 'sea') return st; // la voie d'eau est vérifiée à la pose des ports (legBetween)
+    const lv = LV(c.m)[c.lvl || 1]; if (!exact) return st + c.d * 1.25 * lv.c * 1.5;
+    const p = findPath({ x: c.from.x, y: c.from.y }, { x: c.to.x, y: c.to.y }, c.m); if (!p) return Infinity; c.len = p.length; return st + pathCost(p, c.m, c.lvl || 1); }
+  // meilleur nombre de véhicules (et niveau de voie pour le rail) dans la limite du budget disponible
+  function evalC(c, exact, avail = Infinity) {
+    const len = c.len || c.d * (c.m === 'sea' ? 1.6 : 1.25), nmax = c.m === 'rail' ? 3 : c.m === 'sea' ? 3 : Math.max(2, Math.min(10, Math.floor(len / 3)));
+    let best = null; const base = {};
+    for (const P of iaPlan(c.M, len, c.unit * IA_K[c.k][c.m], c.fAB, c.fBA, LV(c.m)[1]?.v, nmax)) { const lvl = c.m === 'rail' ? Math.min(3, P.n) : 1;
+      if (!(lvl in base)) { c.lvl = lvl; base[lvl] = costOf(c, exact); }
+      const capex = base[lvl] + P.price, profit = P.profit - (c.m === 'rail' ? len * LV('rail')[lvl].m : c.m === 'road' ? len * LV('road')[1].m : 900), score = profit * IA_H - capex;
+      if (capex <= avail && (!best || score > best.score)) best = { n: P.n, lvl, build: base[lvl], capex, profit, score }; }
+    if (!best) { c.score = -Infinity; c.profit = 0; c.capex = Infinity; return c; }
+    Object.assign(c, best); return c; }
+  // emprunt : seulement pour un projet remboursé en moins de 3 ans, dans la limite de 2 ans de recettes
+  const loanRoom = () => { if (opt.simple) return 0; const net = (G().fin.lInc || 0) - (G().fin.lExp || 0); if (G().month > 24 && net <= 0) return 0;
+    return Math.max(0, Math.max(150000, net) - G().loan); };
+  function fund(c) { const need = c.capex + reserve() - G().money; if (need <= 0) return true; if (c.profit * 2 < c.capex || need > loanRoom()) return false;
+    while (G().money < c.capex + reserve()) V.ACT.borrow(); return true; }
+  function project() { const avail = G().money - reserve(), room = loanRoom();
+    // l'emprunt n'est envisagé que pour un projet remboursé en 2 ans : on évalue d'abord sans, puis avec
+    const C = candidates().map(c => { evalC(c, false, avail); if (room > 0) { const d = Object.assign({}, c); evalC(d, false, avail + room); if (d.profit * 2 >= d.capex && d.score > c.score) return d; } return c; })
+      .filter(c => c.profit > 0 && isFinite(c.score)).sort((a, b) => b.score - a.score).slice(0, 5);
+    for (const c of C) evalC(c, true, c.capex > avail ? avail + room : avail); C.sort((a, b) => b.score - a.score);
+    for (const c of C) { if (c.score <= 0 || !isFinite(c.capex)) continue; if (!fund(c)) continue; if (execute(c)) return true; }
+    // rien de fait : faute d'argent pour l'instant, ou parce qu'il n'y a plus de projet rentable sur les parcelles ouvertes ?
+    nothingLeft = !candidates().some(c => evalC(Object.assign({}, c), false, Infinity).profit > 0);
+    return false; }
+  function execute(c) { const m = c.m, k = c.key;
+    const A = c.k === 'c' ? stFor(c.from, m) : (near(c.from.x, c.from.y, m, 4) || stAt(c.from.x, c.from.y, m));
+    const B = c.k === 'c' && c.to.k === 'ind' ? stFor(c.to.d, m) : (near(c.to.x, c.to.y, m, 4) || stAt(c.to.x, c.to.y, m));
+    if (!A || !B || A === B) return fail(k); if (c.k === 'c' && !A.ci.includes(c.from.id)) return fail(k);
+    if (!link(A, B, m, c.lvl || 1)) return fail(k);
+    const l = G().lines.find(l => l.mode === m && l.stops.length === 2 && l.stops.includes(A.id) && l.stops.includes(B.id)) || mkLine([A, B], m); if (!l) return fail(k);
+    const n0 = G().vehs.length, MB = m === 'sea' ? newestModel(c.M, l) : c.M; for (let i = 0; i < Math.min(c.n, 4); i++) V.buyVeh(l.id, MB.id, c.cls === 'pass' ? undefined : c.cls); if (G().vehs.length === n0) return fail(k);
+    l._pp = Math.round(c.profit); l._pn = c.n; l._k = c.k; l._capex = Math.round(c.capex); l._d = Math.round(c.d); stats.mode[m] = (stats.mode[m] || 0) + 1;
+    note(`${m === 'rail' ? '🛤️' : m === 'sea' ? '⚓' : '🛣️'} ${c.label} (≈ ${Math.round(c.profit / 1000)} k€/an)`, A, B); fail(k); return true; }
+
+  // ================= 0.11.3 : entretien et amélioration des lignes =================
+  function improve() { if (opt.simple) return; let budget = G().money - reserve(), done = 0; const did = (txt, a, b) => { done++; note(txt, a, b); };
+    const spend = c => { if (c > budget) return false; budget -= c; return true; };
+    const lines = G().lines.map(l => ({ l, vs: G().vehs.filter(v => v.line === l.id), inc: iaLineInc(l), run: iaLineRun(l) })).filter(o => o.vs.length).sort((a, b) => (b.inc - b.run) - (a.inc - a.run));
+    for (const o of lines) { if (done >= 2) break; const { l, vs } = o, M = VMm(vs[0].model), prof = o.inc - o.run, Ls = iaLinksOf(l);
+      // quais : des véhicules attendent une place
+      for (const id of l.stops) { const s = G().stations.find(x => x.id === id); if (!s || (s.ext || 0) >= 2 || !(QW.get(id) >= 1)) continue;
+        const c = SK[s.kind].ext[s.ext || 0]; if (prof > c / 3 && spend(c)) { upgradeStation(s.id, 'ext'); did(`🅿️ ${s.name} agrandie (${SK[s.kind].extN[(s.ext || 1) - 1]})`, s, s); } }
+      if (prof <= 0) continue;
+      // véhicule bridé par la voie : revêtement ou voie plus rapide
+      const need = Math.min(M.s, iaBest(M.m, M.k)?.s || M.s);
+      for (const L of Ls) { if (L.mode === 'sea') continue; const Lv = LV(L.mode), cur = L.lvl || 1; if (Lv[cur].v >= need) continue;
+        let to = 0; for (let i = cur + 1; i <= bestLvl(L.mode); i++) { if (L.mode === 'road' && widthOf(L) < (Lv[i].minW || 1)) break; to = i; if (Lv[i].v >= need) break; }
+        if (!to) continue; const c = upgCost(L, to); if (c > 0 && c < prof * 2.5 && spend(c)) { upgradeLink(L.id, to); const [a, b] = iaMid(L); did(`⬆️ ${Lv[to].n} sur la ligne ${l.name}`, a, b); break; } }
+      // il faut plus de capacité ?
+      const cap = M.m === 'rail' ? wcM(M) * (vs[0].wg || []).length : capM(M); let waiting = 0;
+      for (const id of l.stops) { const s = G().stations.find(x => x.id === id); if (!s) continue; for (const t in s.pool) if (M.k === 'pass' ? t === 'pass' : (t !== 'pass' && (V.CLS_OF[t] === vs[0].body || (vs[0].wg || []).includes(V.CLS_OF[t])))) waiting = Math.max(waiting, s.pool[t]); }
+      if (waiting <= cap * 2) continue;
+      if (M.m === 'rail') { const v = vs.find(v => (v.wg || []).length < M.mw); if (v && spend(M.wp)) { setWag(v.id, 1); continue; }
+        const bl = blockingLink(l); if (bl) { const to = Math.min(3, bestLvl('rail')), c = upgCost(bl, (bl.lvl || 1) + 1 > to ? to : (bl.lvl || 1) + 1);
+          if (c < prof * 3 && spend(c)) { upgradeLink(bl.id, Math.min(to, (bl.lvl || 1) + 1)); const [a, b] = iaMid(bl); did(`🛤️ ${RAILL[bl.lvl].n} : plus de trains sur ${l.name}`, a, b); } continue; } }
+      if (M.m === 'road') { const jam = Ls.filter(L => L.mode === 'road' && (CONGA.get(L.id) ?? 1) < .75).sort((a, b) => (CONGA.get(a.id) ?? 1) - (CONGA.get(b.id) ?? 1))[0];
+        if (jam && nextWidth(jam)?.ok) { const c = widenCost(jam); if (c < prof * 2.5 && spend(c)) { widenLink(jam.id); const [a, b] = iaMid(jam); did(`↔️ ${WID[widthOf(jam)].n} sur la ligne ${l.name}`, a, b); continue; } } }
+      const lim = M.m === 'rail' ? 6 : M.m === 'sea' ? 6 : 12, jamW = M.m === 'sea' && vs.some(v => v._ck && (CELLF.get(v._ck) ?? 1) < .85); if (!jamW && vs.length < lim && o.inc / vs.length > iaRun(M) * 1.6 && spend(iaPrice(M))) V.buyVeh(l.id, M.id, vs[0].body); }
+    // modèle nettement meilleur (≥ 30 % plus rapide ou plus capacitaire) : on remplace un véhicule par passage sur les lignes rentables
+    for (const o of lines) { const M = VMm(o.vs[0].model), N = newestModel(M, o.l); if (N === M || o.inc - o.run <= 0) continue;
+      if (N.s < M.s * 1.3 && iaPer(N) < iaPer(M) * 1.3) continue; const v = o.vs.slice().sort((a, b) => a.born - b.born)[0];
+      if (v.model !== N.id && budget > iaPrice(N) * 1.5) { budget -= iaPrice(N); if (replaceVeh(v.id, true) && !o.l._up) { o.l._up = 1; note(`🔄 ${N.n} sur la ligne ${o.l.name}`); } } }
+    // emprunt : on rembourse dès qu'on est à l'aise
+    while (G().loan > 0 && G().money > 400000) V.ACT.repay();
+  }
+  function sim(months, steps) { for (let m = 0; m < months; m++) { for (let k = 0; k < steps; k++) { V.computeTraffic(); for (const v of G().vehs) V.updVeh(v, 20 / steps); }
+      V.monthly(); V.checkGoals(); if (V.scenCheckSilent) V.scenCheckSilent(); if (G().over) return false; } return true; }
+  // un mois de jeu en mode spectateur : un projet tous les 3 mois, exploration tous les 6, gestion tous les 2
+  function turn(){ const mo = G().month; let did = false;
+    if (mo % 6 === 0 || saving >= 0) explore();
+    const save = idle > 0 && saving >= 0 && mo - saving < 36 && [...Array(256).keys()].some(p => !G().par[p] && V.parcelAdj(p));
+    if (mo % 3 === 0 && !save) { if (opt.simple) { did = inputProject(); const k = (mo / 3) % 2; if (!did) did = (k ? passProject() : cargoProject()) || (k ? cargoProject() : passProject()); } else did = project(); idle = did ? 0 : (opt.simple || nothingLeft) ? idle + 1 : 0; if (did || !idle) saving = -1; }
+    if (mo % 2 === 0) manage(); return did; }
+  // une partie complète : renvoie l'évolution année par année
+  function run(years, ropt = {}) {
+    const rows = [], goals = []; let lastGoal = G().goal; const steps = ropt.steps || 80;
+    for (let y = 0; y < years; y++) {
+      for (let half = 0; half < 2; half++) {
+        explore(); let n = 0; if (opt.simple) { n = inputProject() ? 1 : 0; for (let i = 0; i < 3 && n < (ropt.build || 2); i++) { if ((i % 2 ? passProject() : cargoProject()) || (i % 2 ? cargoProject() : passProject())) n++; } }
+        else for (let i = 0; i < (ropt.build || 2); i++) if (project()) n++;
+        manage(); if (!sim(6, steps)) { rows.push({ y: year(), over: 1 }); return { rows, goals, built: stats.built }; }
+        while (lastGoal < G().goal) { goals.push([lastGoal, year()]); lastGoal++; }
+        if (ropt.stop && ropt.stop()) break;
+      }
+      const byMode = {}; for (const l of G().lines) { const vs = G().vehs.filter(v => v.line === l.id); const cost = vs.reduce((a, v) => a + VMm(v.model).run, 0); const b = byMode[l.mode] || (byMode[l.mode] = { n: 0, veh: 0, inc: 0, cost: 0 }); b.n++; b.veh += vs.length; b.inc += l.ply || 0; b.cost += cost; }
+      rows.push({ y: year(), money: Math.round(G().money - G().loan), inc: Math.round(G().fin.lInc), exp: Math.round(G().fin.lExp), goal: G().goal, tokens: G().tokens, lines: G().lines.length, veh: G().vehs.length,
+        pop: Math.max(...G().towns.filter(vis).map(t => t.pop)), pass: G().del.pass || 0, loan: G().loan, par: G().par.filter(Boolean).length, bought: G().bought || 0, byMode });
+      if (ropt.stop && ropt.stop()) break;
+    }
+    return { rows, goals, built: stats.built };
+  };
+  const dbg = () => { const C = candidates().map(c => evalC(c, false, G().money - reserve())).sort((a, b) => b.score - a.score).slice(0, 6); for (const c of C) evalC(c, true, G().money - reserve());
+    return C.map(c => ({ l: c.label, m: c.m, n: c.n, d: Math.round(c.d), len: c.len, capex: Math.round(c.capex), profit: Math.round(c.profit), score: Math.round(c.score) })); };
+  return { run, turn, manage, stats, dbg };
+}
+// ====================== MODE SPECTATEUR : L'IA JOUE TOUTE SEULE ======================
+// Une partie neuve où le robot (14j-ia.js) prend une décision chaque mois de jeu, à la vitesse choisie par le joueur.
+// Ses actions sont silencieuses (QUIET : ni toasts d'erreur, ni fiches qui s'ouvrent) ; seul un résumé s'affiche.
+// La caméra glisse vers chaque nouvelle ligne, et entre deux chantiers suit un véhicule au hasard.
+// Le joueur peut regarder ailleurs (la caméra le laisse faire 6 s), prendre la main, ou quitter.
+// Les parties spectateur ne sont jamais sauvegardées (saveLocal les ignore) : la partie du joueur reste intacte.
+const AI={args:null,overT:0,lock:null,bot:null,cam:null,veh:null,follow:true,m:-1,last:'',n:0,pend:[],tBuild:0};
+// au-delà de AI_MAXL lignes l'IA ne fait plus que gérer (achats, ventes, rénovations) : la partie peut tourner des heures sans ralentir
+const AI_MAXL=120;
+function aiQuiet(f){QUIET++;try{return f()}finally{QUIET--}}
+function aiStart(){AI.bot=mkBot((txt,A,B)=>AI.pend.push([txt,A,B]),{eager:true});AI.m=G.month;AI.n=0;AI.last='';AI.cam=null;AI.veh=null;AI.tBuild=performance.now()}
+function aiTick(){const bar=$('#aibar');if(!G||!G.ai){bar.style.display='none';return}
+  if(!AI.bot)aiStart();
+  aiWake(true);
+  // faillite : nouvelle partie au même endroit 15 s plus tard
+  if(G.over){if(!AI.overT)AI.overT=performance.now();else if(performance.now()-AI.overT>15000){AI.overT=0;closeSheet();aiPlay();speed=1;syncSpd()}return}
+  if(G.month!==AI.m&&!G.over){AI.m=G.month;const v0=view;aiQuiet(()=>G.lines.length<AI_MAXL?AI.bot.turn():AI.bot.manage());if(view!==v0)renderView();
+    for(const [txt,A,B] of AI.pend.splice(0)){AI.n++;AI.last=txt;snd('build');AI.tBuild=performance.now();AI.veh=null;
+      if(A&&B)AI.cam={x:((A.x+B.x)/2+.5)*T,y:((A.y+B.y)/2+.5)*T}}
+    DIRTY=1}
+  // entre deux chantiers (12 s), la caméra suit un véhicule tiré au hasard
+  if(AI.follow&&performance.now()-AI.tBuild>12000&&G.vehs.length&&(!AI.veh||!G.vehs.includes(AI.veh)||Math.random()<.04)){AI.veh=G.vehs[(Math.random()*G.vehs.length)|0];AI.tBuild=performance.now()-6000}
+  const fin=G.fin||{},h=`<div>🍿 <b>L’IA joue</b> · ${G.lines.length} ligne${G.lines.length>1?'s':''} · ${G.vehs.length} véhicule${G.vehs.length>1?'s':''} · ${fmtS(G.money)}${AI.last?`<br><small>Dernier chantier : ${esc(AI.last)}</small>`:'<br><small>Elle étudie la carte… Accélérez avec 2× à 8× en haut pour voir le réseau grandir plus vite.</small>'}</div>
+    <div class="cb"><button data-ai="follow" class="${AI.follow?'on':''}">🎥 ${AI.follow?'Caméra auto':'Caméra libre'}</button><button data-ai="take">🎮 Prendre la main</button><button data-ai="quit">✖ Quitter</button></div>`;
+  if(bar.dataset.h!==h){bar.dataset.h=h;bar.innerHTML=h}bar.style.display='block'}
+function aiVehPos(v){const p=vehPos(v);return p&&{x:p.x*T,y:p.y*T}}
+function aiCam(dt,now){if(!G||!G.ai||!AI.follow||now-lastInput<6000)return;
+  const tgt=AI.veh&&now-AI.tBuild>6000?aiVehPos(AI.veh):AI.cam;if(!tgt)return;
+  const k=Math.min(1,dt*1.2),dx=tgt.x-cam.x,dy=tgt.y-cam.y;if(Math.abs(dx)+Math.abs(dy)<1)return;cam.x+=dx*k;cam.y+=dy*k;clampCam();DIRTY=1}
+// écran maintenu allumé pendant le spectacle (fond d'écran) quand le navigateur le permet
+async function aiWake(on){try{if(on&&!AI.lock&&navigator.wakeLock&&!document.hidden){AI.lock=await navigator.wakeLock.request('screen');AI.lock.addEventListener('release',()=>{AI.lock=null})}
+  else if(!on&&AI.lock){await AI.lock.release();AI.lock=null}}catch(e){}}
+function aiPlay(o){if(o)AI.args=o;const a=AI.args||{};if(G&&!G.ai&&(G.stations.length||hadLocal))saveLocal();
+  newGame(0,a.diff||'normal',a.map||'',a.start||null);G.techOff=!OPTS.tech;G.lastEry=ery();G.ai=1;G.tuto=null;aiStart();closeSheet();homeSpeed=1;hideHome();
+  const b=bbox();cam.x=(b.x0+b.x1)/2;cam.y=(b.y0+b.y1)/2;clampCam()}
+$('#aibar').addEventListener('click',e=>{const b=e.target.closest('[data-ai]');if(!b)return;const a=b.dataset.ai;
+  if(a!=='follow')aiWake(false);
+  if(a==='follow'){AI.follow=!AI.follow;if(AI.follow)lastInput=0}
+  else if(a==='take'){G.ai=0;AI.bot=null;G.slot=null;saveLocal();hadLocal=true;toast('🎮 La partie est à vous ! Elle est sauvegardée dans 📂 Mes parties.',true)}
+  else if(a==='quit'){G.ai=0;AI.bot=null;let ok=false;try{const s=localStorage.getItem(KEY);if(s){deserialize(s);ok=true}}catch(e){}if(!ok)newGame(0,'normal',DEFAULT_MAP);showHome('main')}
+  $('#aibar').dataset.h='';aiTick()});
 // ====================== SAUVEGARDE ======================
 function serialize(){return JSON.stringify({...G,savedAt:Date.now()})}
 function migrate(o){
@@ -2958,7 +3294,7 @@ function deserialize(s){
   afterLoad();
   const b=bbox();cam.x=(b.x0+b.x1)/2;cam.y=(b.y0+b.y1)/2;clampCam();
 }
-function saveLocal(){let s;try{s=serialize();localStorage.setItem(KEY,s)}catch(e){return false}return saveSlot(s)}
+function saveLocal(){if(G&&G.ai)return true;let s;try{s=serialize();localStorage.setItem(KEY,s)}catch(e){return false}return saveSlot(s)}
 const cloud={ok:false,ref:null,pending:null,busy:false};
 async function saveCloud(){if(!cloud.ok||cloud.busy)return;cloud.busy=true;try{await cloud.ref.set({json:serialize(),at:Date.now()})}catch(e){}cloud.busy=false}
 async function initCloud(){
@@ -2980,6 +3316,7 @@ function resize(){dpr=Math.min(window.devicePixelRatio||1,2);vw=innerWidth;vh=in
 addEventListener('resize',resize);
 // écran éteint ou application quittée : on sauvegarde et on met en pause (rien ne tourne en arrière-plan de toute façon)
 let hidPause=0;document.addEventListener('visibilitychange',()=>{if(!G)return;if(document.hidden){saveLocal();if(speed>0&&!home.classList.contains('open')){hidPause=speed;speed=0;syncSpd()}}
+  else if(hidPause&&G.ai){speed=hidPause;hidPause=0;syncSpd()}
   else if(hidPause){hidPause=0;toast('⏸️ Jeu mis en pause pendant votre absence : touchez 1× pour reprendre')}});
 // économie de batterie (option, activée par défaut) : 30 images/s au plus, et plus aucun dessin quand rien ne bouge
 let lastInput=performance.now(),lastDraw=0,drawn=0;
@@ -2989,8 +3326,9 @@ function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;
   if(speed>0&&!G.over){const sdt=dt*speed;computeTraffic();G.mt+=sdt;while(G.mt>=MONTH_SEC){G.mt-=MONTH_SEC;monthly()}
     for(const v of G.vehs)updVeh(v,sdt)}
+  aiCam(dt,now);
   for(const f of floaters)f.t-=dt;floaters=floaters.filter(f=>f.t>0);
-  uiT+=dt;if(uiT>.5){uiT=0;checkGoals();scenCheck();tutoUpd();updGoalChip();const m=$('#money');m.textContent=(G.sb?'🧪 ':'')+fmtS(G.money);m.classList.toggle('neg',G.money<0);
+  uiT+=dt;if(uiT>.5){uiT=0;checkGoals();scenCheck();tutoUpd();aiTick();updGoalChip();const m=$('#money');m.textContent=(G.sb?'🧪 ':'')+fmtS(G.money);m.classList.toggle('neg',G.money<0);
     $('#date').innerHTML=MONTHS[G.month%12]+' '+year()+(techAdv()?'<small>⚙️ '+ery()+'</small>':'');
     if(view&&['station','town','ind','line','fin','goals','links'].includes(view.k)&&performance.now()-sheetTouch>1500)renderView(true)}
   const idle=OPTS.eco&&!DIRTY&&((speed===0&&!floaters.length&&now-lastInput>1500)||home.classList.contains('open'));
@@ -3006,7 +3344,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},DF,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
