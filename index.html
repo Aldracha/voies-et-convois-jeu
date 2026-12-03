@@ -200,7 +200,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.11.0'; // remplacé par build.py
+const VER_TXT='0.11.1'; // remplacé par build.py
 const DEV=true; // outils de test (bac à sable) ; build.py --release → false
 const MONTHS=['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 const CARGO={
@@ -789,7 +789,10 @@ const hasOut=(st,t)=>!!(OUT[t]&&OUT[t].has(st.id));
 function destOnLine(l,st,t){let h=Infinity,to=null;for(const id of l.stops){if(id===st.id)continue;const v=Hof(stById(id),t);if(v<h){h=v;to=id}}return{h,to}}
 // stock par origine : lots[t][gare d'origine] = {q, c} ; c = distance parcourue par unité, par « ligne:véhicule » (pour répartir la recette)
 function mergeC(c1,q1,c2,q2){const o={},Q=(q1+q2)||1;for(const k in c1)o[k]=c1[k]*q1/Q;for(const k in c2)o[k]=(o[k]||0)+c2[k]*q2/Q;return o}
-function addLot(st,t,o,q,c){st.lots=st.lots||{};const L=st.lots[t]||(st.lots[t]={});const tot=st.pool[t]||0,cap=st.wh&&t!=='pass'?WH_MAX:POOL_MAX;q=Math.min(q,cap-tot);if(q<=0)return;
+// capK (voyageurs) : plafond propre à une destination. Sans lui, une destination mal desservie remplissait les 500 places
+// de l'arrêt et les autres lignes partaient à vide (0.11.1, trouvé par le robot).
+function addLot(st,t,o,q,c,capK){st.lots=st.lots||{};const L=st.lots[t]||(st.lots[t]={});const tot=st.pool[t]||0,cap=st.wh&&t!=='pass'?WH_MAX:POOL_MAX;
+  q=capK?Math.min(q,capK-(L[o]?L[o].q:0)):Math.min(q,cap-tot);if(q<=0)return;
   const e=L[o];if(e){e.c=mergeC(e.c||{},e.q,c||{},q);e.q+=q}else L[o]={q,c:c||{}};st.pool[t]=tot+q}
 function takeLots(st,t,q,ok){const L=st.lots&&st.lots[t];if(!L)return[];const out=[];
   for(const k of Object.keys(L)){if(q<=0)break;const o=+k;if(!ok(o))continue;const e=L[k];const n=Math.min(Math.floor(e.q),q);if(n<=0)continue;e.q-=n;q-=n;out.push({o,q:n,c:e.c||{}});if(e.q<1e-6)delete L[k]}
@@ -1180,7 +1183,7 @@ function passGen(s,gen){const ds=[];
   for(const [D,h] of PH){if(D===s.id||!h.has(s.id))continue;const S=stById(D);if(!S)continue;const d=Math.hypot(S.x-s.x,S.y-s.y);
     ds.push([D,passAttr(S)/Math.pow(1+d/40,1.3)/(1+.25*(h.get(s.id)-1))])}
   if(!ds.length)return;ds.sort((a,b)=>b[1]-a[1]);const top=ds.slice(0,6),W=top.reduce((a,b)=>a+b[1],0)||1;
-  s.pd={};for(const [D,w] of top){addLot(s,'pass',s.id+'>'+D,gen*w/W);s.pd[D]=(s.pd[D]||0)+gen*w/W}}
+  s.pd={};for(const [D,w] of top){addLot(s,'pass',s.id+'>'+D,gen*w/W,undefined,Math.max(40,POOL_MAX*w/W));s.pd[D]=(s.pd[D]||0)+gen*w/W}}
 function passLoad(v,l,st){const L=st.lots&&st.lots.pass;if(!L)return 0;let free=capCls(v,'pass')-loadCls(v,'pass'),moved=0;const key=l.id+':'+v.id;
   const P=(l.pri&&l.pri[st.id])||{};if(P.pass===-1)return 0;
   // voyageurs que cette ligne rapproche de leur destination ; places partagées au prorata (aucune destination oubliée)
@@ -1199,7 +1202,7 @@ function passUnload(v,l,st){let moved=0;const key=l.id+':'+v.id;
     if(!D||st.id===D||best===Infinity){const o=stById(b.o)||fs,dist=o?Math.hypot(o.x-st.x,o.y-st.y):0,pay=Math.round(fastBonus(c)*b.q*CARGO.pass.r*dist*DF().rev*(evOn('crisis')?.7:1));
       earn(pay);payLines(c,pay);deliver(st,'pass',b.q);if(pay>0){floaters.push({x:st.x+.5,y:st.y,txt:'+'+fmt(pay),t:2,c:0});snd('coin',.35)}moved+=b.q;return false}
     // correspondance : on descend à l'arrêt de la ligne le plus proche de la destination
-    if(hh===best&&hh<hopsTo(b.from,D)){addLot(st,'pass',b.o+'>'+D,b.q,c);moved+=b.q;return false}
+    if(hh===best&&hh<hopsTo(b.from,D)){addLot(st,'pass',b.o+'>'+D,b.q,c,POOL_MAX);moved+=b.q;return false}
     return true});
   return moved}
 // ====================== ÉTAPES & TERRITOIRE ======================
