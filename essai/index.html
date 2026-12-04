@@ -207,7 +207,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.12.1 essai'; // remplacé par build.py
+const VER_TXT='0.12.3 essai'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -270,6 +270,8 @@ const IND={
   cement:{n:'Cimenterie',i:'🏗️',c:'#8a8a82',in:['stone','coal'],out:'cement',yr:1890}
 };
 // Route : un véhicule. Rail : une locomotive + des wagons (wc places par wagon, mw wagons max, wp prix, wr entretien/an)
+// Essai 0.12.3 (idée de Cédric) : locomotives, rames et wagons 1,5× plus chers à l'achat — le train reste le meilleur placement,
+// mais devient une vraie décision d'investissement (banc d'essai : rentabilité d'une ligne ~30 %/an → ~25 %/an ; route ~14 %/an).
 const VEH=[
   {id:'dili',n:'Diligence',m:'road',k:'pass',y:1850,cap:14,s:14,p:6000,run:800},
   {id:'char',n:'Charrette',m:'road',k:'cargo',y:1850,cap:12,s:13,p:5000,run:900},
@@ -279,14 +281,14 @@ const VEH=[
   {id:'car',n:'Autocar',m:'road',k:'pass',y:1935,cap:45,s:60,p:35000,run:4200},
   {id:'bus',n:'Bus moderne',m:'road',k:'pass',y:1965,cap:75,s:90,p:70000,run:8000},
   {id:'semi',n:'Semi-remorque',m:'road',k:'cargo',y:1965,cap:40,s:85,p:65000,run:8500},
-  {id:'tvap',n:'Locomotive vapeur voyageurs',m:'rail',k:'pass',y:1850,s:40,p:30000,run:7800,wc:20,mw:4,wp:6000,wr:1300,col:'#262626'},
-  {id:'fvap',n:'Locomotive vapeur marchandises',m:'rail',k:'cargo',y:1850,s:35,p:28000,run:7200,wc:15,mw:5,wp:5000,wr:1150,col:'#262626'},
-  {id:'exp',n:'Express vapeur',m:'rail',k:'pass',y:1895,s:80,p:70000,run:14300,wc:30,mw:6,wp:9000,wr:1950,col:'#1f3a5a'},
-  {id:'flourd',n:'Locomotive vapeur lourde',m:'rail',k:'cargo',y:1900,s:55,p:60000,run:13000,wc:25,mw:8,wp:8000,wr:1700,col:'#3a2a2a'},
-  {id:'adie',n:'Locomotive diesel voyageurs',m:'rail',k:'pass',y:1950,s:120,p:110000,run:19500,wc:40,mw:8,wp:14000,wr:2600,col:'#b03a2a'},
-  {id:'fdie',n:'Locomotive diesel fret',m:'rail',k:'cargo',y:1955,s:90,p:100000,run:18200,wc:35,mw:10,wp:12000,wr:2350,col:'#c8a020'},
-  {id:'elec',n:'Locomotive électrique',m:'rail',k:'pass',y:1970,s:160,p:160000,run:23400,wc:50,mw:10,wp:18000,wr:3250,col:'#2a6ab0',elec:1},
-  {id:'felec',n:'Locomotive électrique fret',m:'rail',k:'cargo',y:1975,s:120,p:150000,run:22100,wc:45,mw:12,wp:16000,wr:3000,col:'#2a8a5a',elec:1},
+  {id:'tvap',n:'Locomotive vapeur voyageurs',m:'rail',k:'pass',y:1850,s:40,p:45000,run:7800,wc:20,mw:4,wp:9000,wr:1300,col:'#262626'},
+  {id:'fvap',n:'Locomotive vapeur marchandises',m:'rail',k:'cargo',y:1850,s:35,p:42000,run:7200,wc:15,mw:5,wp:7500,wr:1150,col:'#262626'},
+  {id:'exp',n:'Express vapeur',m:'rail',k:'pass',y:1895,s:80,p:105000,run:14300,wc:30,mw:6,wp:13500,wr:1950,col:'#1f3a5a'},
+  {id:'flourd',n:'Locomotive vapeur lourde',m:'rail',k:'cargo',y:1900,s:55,p:90000,run:13000,wc:25,mw:8,wp:12000,wr:1700,col:'#3a2a2a'},
+  {id:'adie',n:'Locomotive diesel voyageurs',m:'rail',k:'pass',y:1950,s:120,p:165000,run:19500,wc:40,mw:8,wp:21000,wr:2600,col:'#b03a2a'},
+  {id:'fdie',n:'Locomotive diesel fret',m:'rail',k:'cargo',y:1955,s:90,p:150000,run:18200,wc:35,mw:10,wp:18000,wr:2350,col:'#c8a020'},
+  {id:'elec',n:'Locomotive électrique',m:'rail',k:'pass',y:1970,s:160,p:240000,run:23400,wc:50,mw:10,wp:27000,wr:3250,col:'#2a6ab0',elec:1},
+  {id:'felec',n:'Locomotive électrique fret',m:'rail',k:'cargo',y:1975,s:120,p:225000,run:22100,wc:45,mw:12,wp:24000,wr:3000,col:'#2a8a5a',elec:1},
   {id:'gab',n:'Gabare',m:'sea',k:'cargo',y:1850,cap:40,s:8,p:9000,run:1500},
   {id:'vapf',n:'Vapeur à passagers',m:'sea',k:'pass',y:1850,cap:50,s:12,p:22000,run:3500},
   {id:'cabo',n:'Caboteur à vapeur',m:'sea',k:'cargo',y:1875,cap:90,s:14,p:38000,run:5500,big:1},
@@ -302,7 +304,7 @@ const VEH=[
   {id:'acargo',n:'Avion cargo',m:'air',k:'cargo',y:1950,cap:20,s:300,p:220000,run:40000},
   {id:'cara',n:'Biréacteur moyen-courrier',m:'air',k:'pass',y:1959,cap:80,s:700,p:500000,run:80000},
   {id:'jumbo',n:'Gros-porteur',m:'air',k:'pass',y:1970,cap:300,s:850,p:1500000,run:200000},
-  {id:'tgv',n:'Rame à grande vitesse',m:'rail',k:'pass',y:1985,s:270,p:300000,run:39000,wc:60,mw:8,wp:30000,wr:5200,col:'#e8e8f0',elec:1}
+  {id:'tgv',n:'Rame à grande vitesse',m:'rail',k:'pass',y:1985,s:270,p:450000,run:39000,wc:60,mw:8,wp:45000,wr:5200,col:'#e8e8f0',elec:1}
 ];
 const VM=Object.fromEntries(VEH.map(v=>[v.id,v]));
 // Classes de marchandises : chaque wagon / carrosserie ne transporte qu'une classe
@@ -1564,13 +1566,20 @@ function doBuildStation(x,y,kind){
 }
 // tracé effectif selon l'itinéraire choisi et le traitement des croisements (carrefour ou pont)
 const OVER_K=4;
+// croisements avec l'autre réseau (voie ferrée × route) : cases du tracé déjà occupées par l'autre mode (hors gares)
+function crossOther(P,mode){const N=mode==='rail'?roadN:mode==='road'?railN:null,out=[];if(!N||!P)return{n:0,t:out};let n=0,run=false;
+  for(let i=1;i<P.length-1;i++){const [x,y]=P[i],on=N[idx(x,y)]&&!G.stations.some(s=>s.x===x&&s.y===y);if(on){out.push([x,y]);if(!run)n++}run=on}return{n,t:out}}
 function buildPathOf(){const raw=build.route==='dir'?build.dir:build.eco,m=build.mode,X=crossInfo(raw,m);build.ncross=X.n;
-  build.eg=m==='rail'?MAXG.rail:build.eng?MAXG.road:0;build.path=build.over?raw:X.woven;build.cost=pathCost(build.path,m,build.lvl,build.eg)+(build.over?X.n*LV(m)[build.lvl].c*OVER_K:0)}
+  build.eg=m==='rail'?MAXG.rail:build.eng?MAXG.road:0;build.path=build.over?raw:X.woven;build.cost=pathCost(build.path,m,build.lvl,build.eg)+(build.over?X.n*LV(m)[build.lvl].c*OVER_K:0);
+  const XO=crossOther(build.path,m);build.nx=XO.n;build.xo=XO.t;if(build.xover)build.cost+=XO.t.length*LV(m)[build.lvl].c*OVER_K}
 function doBuildLink(){
   const {a,b,path,cost,mode:m,lvl}=build;if(!a||!b||!path)return;
   const E=edgeMap(m);if(path.every((q,i)=>!i||E.has(ekey(tkey(...path[i-1]),tkey(...q))))){toast('Ce tracé existe déjà : rien à construire');return}
   if(!can(cost))return;spend(cost);
-  const n=addPath(path,m,lvl,1,false,!!build.over,build.eg);tidyJunctions();rebuildTiles();
+  const n=addPath(path,m,lvl,1,false,!!build.over,build.eg);
+  // ponts au-dessus de l'autre réseau (rail sur route ou route sur rail) : notés comme passages supérieurs du nouveau tronçon
+  if(build.xover&&build.xo&&build.xo.length){const S=new Set(build.xo.map(([x,y])=>x+','+y));for(const L of G.links.slice(-n)){const o=L.path.filter(([x,y])=>S.has(x+','+y));if(o.length)L.ov=[...(L.ov||[]),...o]}}
+  tidyJunctions();rebuildTiles();
   const st=structTxt(path,m,build.eg);recomputeAll();snd('build');
   // gares posées avant la route, à 2 cases du nouveau tracé et pas encore reliées : raccordées
   for(const s of G.stations.slice())if(!G.links.some(L=>L.a===s.id||L.b===s.id)&&path.some(([x,y])=>Math.max(Math.abs(x-s.x),Math.abs(y-s.y))<=2))autoSpur(s);toast(`${m==='rail'?'🛤️':'🛣️'} ${LV(m)[lvl].n} construite : ${fmt(cost)}${n>1?' · '+n+' tronçons':''}${st?' · '+st:''}`);
@@ -1759,15 +1768,32 @@ const railSt=L=>{const l=L.lvl||1,dbl=l>=3;return{l,dbl,bal:l>=6?'#bdb7aa':l>=4?
 // ballast de tout le réseau d'abord, puis traverses et rails : les bifurcations se raccordent proprement
 function drawRails(){const Ls=G.links.filter(L=>L.mode==='rail').sort((a,b)=>(a.lvl||1)-(b.lvl||1));
   for(const L of Ls){const S=railSt(L),p=L.path;drawStructsUnder(L,S.w);if(S.l>=5)polyline(p,S.w+6,'#4a4a4a',[1.2,20]);if(S.l===2)polyline(p,12,S.bal,[14,34]);polyline(p,S.w+1.5,'#6f6656');polyline(p,S.w,S.bal)}
-  for(const L of Ls)drawRail(L);
-  for(const L of Ls){const S=railSt(L);drawOverpass(L,()=>[[S.w,S.bal],[S.w,S.tie,[1.5,2.5]],[3.6,S.rail],[2.2,S.bal]])}}
-function drawRail(L){const p=L.path,{l,dbl,bal,tie,rail,w}=railSt(L);
-  polyline(p,w,tie,[1.5,2.5]);
-  if(l===2){polyline(p,10,rail,[14,34]);polyline(p,8.6,bal,[14,34])}
-  if(dbl){polyline(p,10,rail);polyline(p,8.6,bal);polyline(p,4.6,rail);polyline(p,3.2,bal)}
-  else{polyline(p,3.6,rail);polyline(p,2.2,bal)}
-  drawStructsOver(L,w);
-}
+  // 0.12.2 (retour de Cédric : bifurcations mal raccordées) : chaque couche est posée sur TOUT le réseau avant la suivante
+  // (traverses, puis rails extérieurs, puis l'intervalle entre les rails) : aux aiguillages les files de rails se rejoignent
+  // au lieu de s'arrêter chacune sur un bouchon arrondi.
+  const LX=levelX(Ls);
+  for(const L of Ls){const S=railSt(L);polyline(L.path,S.w,S.tie,[1.5,2.5])}
+  // passages à niveau : la chaussée passe sur les traverses, sous les rails
+  for(const [x,y,c] of LX){ctx.fillStyle=c;ctx.fillRect(x*T+1.5,y*T+1.5,T-3,T-3)}
+  // voie double : la seconde paire de rails (intérieure) est posée dans une passe à part, sinon l'intervalle extérieur l'effacerait
+  for(const L of Ls){const S=railSt(L),p=L.path;if(S.l===2)polyline(p,10,S.rail,[14,34]);polyline(p,S.dbl?10:3.6,S.rail)}
+  for(const L of Ls){const S=railSt(L),p=L.path;if(S.l===2)polyline(p,8.6,S.bal,[14,34]);polyline(p,S.dbl?8.6:2.2,S.bal)}
+  for(const L of Ls){const S=railSt(L);if(S.dbl)polyline(L.path,4.6,S.rail)}
+  for(const L of Ls){const S=railSt(L);if(S.dbl)polyline(L.path,3.2,S.bal)}
+  // barrières rouge et blanc aux quatre coins du passage à niveau
+  for(const [x,y] of LX)for(const [dx,dy] of [[1,1],[T-4,1],[1,T-4],[T-4,T-4]]){ctx.fillStyle='#d23';ctx.fillRect(x*T+dx,y*T+dy,3,3);ctx.fillStyle='#fff';ctx.fillRect(x*T+dx+1,y*T+dy+1,1,1)}
+  for(const L of Ls)drawStructsOver(L,railSt(L).w);
+  for(const L of Ls){const S=railSt(L);drawOverpass(L,()=>[[S.w,S.bal],[S.w,S.tie,[1.5,2.5]],...(S.dbl?[[10,S.rail],[8.6,S.bal],[4.6,S.rail],[3.2,S.bal]]:[[3.6,S.rail],[2.2,S.bal]])])}}
+// cases où une voie ferrée croise une route à niveau (ni pont, ni gare) : [x, y, couleur de la chaussée]
+function levelX(Ls){const out=[],st=new Set(G.stations.map(s=>s.x+','+s.y)),RL=new Map();
+  for(const L of G.links)if(L.mode==='road')for(const [x,y] of L.path)RL.set(x+','+y,L);
+  for(const L of Ls){const ov=L.ov?new Set(L.ov.map(([x,y])=>x+','+y)):null;
+    for(let k=1;k<L.path.length-1;k++){const [x,y]=L.path[k],key=x+','+y;if(!roadN[idx(x,y)]||st.has(key)||(ov&&ov.has(key)))continue;const R=RL.get(key);
+      if(R&&R.ov&&R.ov.some(q=>q[0]===x&&q[1]===y))continue; // la route passe en pont au-dessus
+      out.push([x,y,R?roadStyle(R).s[1]:'#8a8070'])}}
+  return out}
+// ponts routiers au-dessus d'une voie ferrée : redessinés après les rails
+function drawRoadOverRail(){for(const L of G.links){if(L.mode!=='road'||!L.ov||!L.ov.some(([x,y])=>railN[idx(x,y)]))continue;drawOverpass(L,()=>{const S=roadStyle(L);return[[S.b[0],S.b[1]],[S.s[0],S.s[1]],...S.m]})}}
 function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
 function drawStation(s){const px=s.x*T,py=s.y*T,e=s.ext||0;
   ctx.fillStyle='#0006';ctx.fillRect(px+1.5,py+3,T,T-1);
@@ -1853,7 +1879,7 @@ function draw(){
   if(stPrev){const r=stPrev.r;ctx.fillStyle='#f2b33d33';ctx.fillRect((stPrev.x-r)*T,(stPrev.y-r)*T,(2*r+1)*T,(2*r+1)*T);ctx.strokeStyle='#f2b33d';ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.strokeRect((stPrev.x-r)*T,(stPrev.y-r)*T,(2*r+1)*T,(2*r+1)*T);ctx.setLineDash([])}
   ctx.lineCap='round';ctx.lineJoin='round';
   const byLvl=(a,b)=>(a.lvl||1)-(b.lvl||1);
-  drawRoads();drawRails();
+  drawRoads();drawRails();drawRoadOverRail();
   ctx.setLineDash([]);
   // circulation : tronçons ralentis en orange / rouge
   for(const L of G.links){if(L.mode==='road')continue;const f=CONG.get(L.id)??1;if(f<.9)polyline(L.path,13,f<.6?'rgba(230,60,40,.45)':'rgba(245,160,40,.4)')}
@@ -2009,7 +2035,7 @@ function tap(px,py){
     // déjà relié par le réseau et pas de raccourci à proposer : rien à construire
     const E=edgeMap(mode),allOld=pp=>pp.every((q,i)=>!i||E.has(ekey(tkey(...pp[i-1]),tkey(...q))));
     if(allOld(p)&&!alt){toast('Déjà relié par le réseau : touchez une autre arrivée');return}
-    build.b=st;build.eco=p;build.dir=alt;build.route=allOld(p)?'dir':'eco';build.over=false;build.lvl=lvl;buildPathOf();openView({k:'build'});
+    build.b=st;build.eco=p;build.dir=alt;build.route=allOld(p)?'dir':'eco';build.over=false;build.xover=false;build.lvl=lvl;buildPathOf();openView({k:'build'});
     return;
   }
   if(mode==='line'){
@@ -2155,7 +2181,9 @@ function renderView(keep){DIRTY=1;
     <div class="seg">${Ls.slice(1,best+1).filter(L=>!L.minW).map((L,i)=>`<button class="${i+1===build.lvl?'on':''}" data-a="blvl" data-l="${i+1}">${L.s}</button>`).join('')}</div>
     ${build.dir?`<div class="sec">Itinéraire</div><div class="seg"><button class="${build.route==='eco'?'on':''}" data-a="broute" data-r="eco">Par l'existant · ${kmTxt(pathLen(build.eco))} · ${fmtS(pathCost(build.eco,m,build.lvl))}</button><button class="${build.route==='dir'?'on':''}" data-a="broute" data-r="dir">Direct · ${kmTxt(pathLen(build.dir))} · ${fmtS(pathCost(build.dir,m,build.lvl))}</button></div>
     <p class="sub">${build.route==='dir'?'Nouvelle route plus courte : trajets plus rapides et trafic soulagé sur l’existant.':'Réutilise gratuitement les routes existantes, mais le trajet est plus long et le trafic s’y ajoute.'}</p>`:''}
-    ${build.ncross?`<div class="sec">Croisement${build.ncross>1?'s':''} avec ${m==='rail'?'une voie':'une route'} existante (${build.ncross})</div><div class="seg"><button class="${!build.over?'on':''}" data-a="bover" data-o="0">✚ Carrefour</button><button class="${build.over?'on':''}" data-a="bover" data-o="1">🌉 Pont · +${fmtS(build.ncross*Ls[build.lvl].c*OVER_K)}</button></div>
+    ${build.nx&&(m==='rail'||m==='road')?`<div class="sec">Croisement${build.nx>1?'s':''} avec ${m==='rail'?'une route':'une voie ferrée'} (${build.nx})</div><div class="seg"><button class="${!build.xover?'on':''}" data-a="bxo" data-o="0">🚦 Passage à niveau</button><button class="${build.xover?'on':''}" data-a="bxo" data-o="1">🌉 ${m==='rail'?'Pont-rail':'Pont routier'} · +${fmtS((build.xo||[]).length*Ls[build.lvl].c*OVER_K)}</button></div><p class="sub">Passage à niveau : gratuit, la route croise les rails. Pont : ${m==='rail'?'la voie passe au-dessus de la route':'la route passe au-dessus de la voie'}.</p>`:''}
+    ${build.ncross?`<div class="sec">Croisement${build.ncross>1?'s':''} avec ${m==='rail'?'une voie':'une route'} existante (${build.ncross})</div><div class="seg"><button class="${!build.over?'on':''}" data-a="bover" data-o="0">${m==='rail'?'🔀 Raccordement':'✚ Carrefour'}</button><button class="${build.over?'on':''}" data-a="bover" data-o="1">🌉 Pont · +${fmtS(build.ncross*Ls[build.lvl].c*OVER_K)}</button></div>
+    ${m==='rail'?`<p class="sub">Raccordement : un aiguillage relie les deux voies (les trains peuvent passer de l’une à l’autre). Pont : la nouvelle voie passe au-dessus, sans liaison.</p>`:''}
     <p class="sub">${build.over?'Passe par-dessus sans s’y raccorder : pas de carrefour, les deux trafics restent séparés.':'Se raccorde au réseau : un carrefour permet de passer de l’une à l’autre.'}</p>`:''}
     <div class="row"><span>Type</span><span class="r">${cur.n}</span></div>
     <div class="row"><span>Vitesse max</span><span class="r">${cur.v} km/h</span></div>
@@ -2485,6 +2513,7 @@ const ACT={
   beng:d=>{build.eng=d.e==='1';buildPathOf();renderView(true)},
   leng:d=>{const L=LM.get(+d.id);if(!L||L.eg)return;const c=engCost(L);if(!can(c))return;spend(c);L.eg=MAXG.road;STRUCT.delete(L.path);recomputeAll();snd('build');toast(`🚇 Ouvrages d’art construits : ${structTxt(L.path,'road',L.eg)||'terrassements'}`);renderView(true)},
   bover:d=>{build.over=d.o==='1';buildPathOf();renderView(true)},
+  bxo:d=>{build.xover=d.o==='1';buildPathOf();renderView(true)},
   wid:d=>widenLink(+d.id),
   dlink:d=>delLink(+d.id),dst:d=>delStation(+d.id),
   oline:d=>openView({k:'line',id:+d.id}),
@@ -3388,7 +3417,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},get ter(){return ter},DF,updNeeds,freshF,gNow,IND,CARGO,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},crossOther,get ter(){return ter},DF,updNeeds,freshF,gNow,IND,CARGO,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
