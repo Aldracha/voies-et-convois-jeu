@@ -169,6 +169,9 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 
 .lk{color:#f2b33d;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;white-space:nowrap}.lk:hover{color:#ffd166}
 #rptxt{font:14px system-ui,sans-serif;min-height:110px}
+
+/* survol à la souris (PC) */
+#tip{position:fixed;display:none;z-index:9;pointer-events:none;background:rgba(19,24,29,.94);color:var(--txt);font-size:12px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -186,6 +189,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 <div id="coach"></div><div id="aibar"></div>
 <button id="ctc"></button>
 <div id="hint"></div>
+<div id="tip"></div>
 <div id="toast"></div>
 <div id="sheet"></div>
 <div id="home"></div>
@@ -208,7 +212,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.12.6 essai'; // remplacé par build.py
+const VER_TXT='0.12.8 essai'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -835,7 +839,7 @@ function siteAttr(d){const e=SPECBY[d.sp],y=year();return(e&&e.vis||1000)*(1+(y>
 function specXY(lon,lat){const M=RM();return[Math.round((lon-M.lon0)*M.kx+W/2),Math.round((M.lat0-lat)*M.ky+H/2)]}
 // pose les spécialités de la zone p : au plus près du vrai lieu, sur 2×2 cases de terre libres en France
 function placeSpecs(p){const M=RM();if(!M)return 0;G.spx=G.spx||{};let n=0;
-  for(const e of SPEC){if(G.spx[e.id])continue;const [cx,cy]=specXY(e.lon,e.lat);if(cx<1||cy<1||cx>=W-3||cy>=H-3||pIdx(cx,cy)!==p)continue;
+  for(const e of SPEC){if(G.spx[e.id]||!IND[e.k])continue; /* type absent de cette version : ignoré */const [cx,cy]=specXY(e.lon,e.lat);if(cx<1||cy<1||cx>=W-3||cy>=H-3||pIdx(cx,cy)!==p)continue;
     const ok=(x,y)=>{for(let j=y;j<y+2;j++)for(let i=x;i<x+2;i++){if(i<0||j<0||i>=W||j>=H)return false;const k=idx(i,j);if(ter[k]===3||!M.fr[k]||(indGrid&&indGrid[k])||(roadN&&roadN[k])||(railN&&railN[k]))return false}
       if(G.inds.some(o=>!o.closed&&Math.abs(o.x-x)<3&&Math.abs(o.y-y)<3))return false;
       if(G.stations.some(s=>Math.abs(s.x-x-.5)<2&&Math.abs(s.y-y-.5)<2))return false;
@@ -2159,15 +2163,16 @@ function clampCam(){if(!G)return;const b=bbox(),bw=b.x1-b.x0,bh=b.y1-b.y0;
   const mx=vw*.45/cam.z,my=(vh*.45)/cam.z;
   const lx=b.x0+vw/2/cam.z-mx,hx=b.x1-vw/2/cam.z+mx;cam.x=lx>hx?(b.x0+b.x1)/2:clamp(cam.x,lx,hx);
   const ly=b.y0+(vh/2-46)/cam.z-my,hy=b.y1-(vh/2-58)/cam.z+my;cam.y=ly>hy?(b.y0+b.y1)/2:clamp(cam.y,ly,hy)}
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pcHover(null);if(pcDrawDown(e))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});
   if(ptrs.size===1)moved=false;
   if(ptrs.size===2){const [a,b]=[...ptrs.values()],mx=(a.x+b.x)/2,my=(a.y+b.y)/2;pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,z:cam.z,w:s2w(mx,my)};moved=true}});
-cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+cv.addEventListener('pointermove',e=>{if(DRAW){pcDrawMove(e);return}const p=ptrs.get(e.pointerId);if(!p){pcHover(e);return}const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
   if(ptrs.size===1){if(Math.hypot(p.x-p.sx,p.y-p.sy)>9)moved=true;if(moved){cam.x-=dx/cam.z;cam.y-=dy/cam.z;clampCam()}}
   else if(ptrs.size===2&&pinch){const [a,b]=[...ptrs.values()],mx=(a.x+b.x)/2,my=(a.y+b.y)/2;cam.z=pinch.z*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d;clampCam();cam.x=pinch.w.x-(mx-vw/2)/cam.z;cam.y=pinch.w.y-(my-vh/2)/cam.z;clampCam()}});
-function up(e){if(!ptrs.has(e.pointerId))return;if(ptrs.size===1&&!moved)tap(e.clientX,e.clientY);ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;
+function up(e){if(DRAW){pcDrawUp(e);return}if(!ptrs.has(e.pointerId))return;if(ptrs.size===1&&!moved)tap(e.clientX,e.clientY);ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;
   if(ptrs.size===1){const p=[...ptrs.values()][0];p.sx=p.x;p.sy=p.y}}
-cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null});
+cv.addEventListener('pointerup',up);cv.addEventListener('pointerleave',()=>pcHover(null));
+cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null});
 cv.addEventListener('wheel',e=>{e.preventDefault();const w=s2w(e.clientX,e.clientY);cam.z*=Math.exp(-e.deltaY*.0015);clampCam();cam.x=w.x-(e.clientX-vw/2)/cam.z;cam.y=w.y-(e.clientY-vh/2)/cam.z;clampCam()},{passive:false});
 function focusOn(x,y){if(QUIET)return;if(vw>=760)return;const sy=(y*T-cam.y)*cam.z+vh/2,sx=(x*T-cam.x)*cam.z+vw/2;if(sy>vh*.36||sy<70||sx<20||sx>vw-20){cam.y=y*T-(vh*.26-vh/2)/cam.z;if(sx<20||sx>vw-20)cam.x=x*T;clampCam()}}
 
@@ -3185,7 +3190,50 @@ addEventListener('keydown',e=>{if(!G||e.ctrlKey||e.metaKey||e.altKey)return;cons
   else if(k==='c'){const cur=LAYS.length===1?LAYS[0]:'',nx=LAYERS[(LAYERS.findIndex(x=>x[0]===cur)+1)%LAYERS.length][0];LAYS=nx?[nx]:[];DIRTY=1;renderLayers($('#layers').style.display==='block')}
   else if(k==='m'){openView({k:'menu'})}else if(k==='e'){openView({k:'goals'})}else if(k==='t'){openView({k:'lines'})}
   else return;DIRTY=1});
-const KEYHELP='Clavier : V voir · G gare · R route · F rail · L ligne · Espace pause · 1 à 4 vitesse · flèches et molette pour se déplacer · + / − zoom · C calques · T gestion · E étapes · M menu · Échap fermer.';
+const KEYHELP='Souris : en mode Route ou Rail, cliquez-glissez depuis une gare (ou une route / voie) pour tracer à main levée, relâchez sur l’arrivée ; clic droit pour annuler ; survol pour voir ce qu’il y a sous le curseur. Clavier : V voir · G gare · R route · F rail · L ligne · Espace pause · 1 à 4 vitesse · flèches et molette pour se déplacer · + / − zoom · C calques · T gestion · E étapes · M menu · Échap fermer.';
+
+// ====================== TRACÉ À LA SOURIS (PC, 0.12.7, demande de Cédric) ======================
+// Au doigt, glisser déplace la carte : on construit en touchant le départ puis l'arrivée. À la souris, en mode Route ou Rail,
+// un cliquer-glisser qui part d'une gare (ou d'un point du réseau) trace la voie en suivant le curseur : des points de passage
+// sont posés toutes les 3 cases et reliés au plus court. Un simple clic garde le fonctionnement habituel.
+let DRAW=null;
+function netPoint(tx,ty,mode){if(tx<0||ty<0||tx>=W||ty>=H)return null;const near=G.stations.filter(s=>Math.max(Math.abs(s.x-tx),Math.abs(s.y-ty))<=1);let st=near.find(s=>canMode(s,mode));
+  if(!st){const Net=mode==='rail'?railN:roadN;let b=null;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const x=tx+dx,y=ty+dy;if(x<0||y<0||x>=W||y>=H||!Net[idx(x,y)])continue;const d=Math.abs(dx)+Math.abs(dy);if(!b||d<b[0])b=[d,x,y]}
+    if(b){const n=nodeAt(b[1],b[2],mode);st=n&&!isJunc(n)?n:{x:b[1],y:b[2],pt:1,name:n?nodeName(n.id):(mode==='rail'?'Bifurcation':'Carrefour')}}}
+  return st||null}
+const tileAt=e=>{const w=s2w(e.clientX,e.clientY);return[Math.floor(w.x/T),Math.floor(w.y/T)]};
+function pcDrawDown(e){if(e.pointerType!=='mouse'||(mode!=='road'&&mode!=='rail')||!G)return false;
+  if(e.button===2){DRAW=null;build={a:null,b:null,path:null,cost:0,mode,lvl:build.lvl};updHint();closeSheet();DIRTY=1;return true} // clic droit : on annule
+  if(e.button!==0)return false;
+  const [tx,ty]=tileAt(e);if(!vis(tx,ty))return false;const st=netPoint(tx,ty,mode);if(!st)return false;
+  DRAW={a:st,sx:e.clientX,sy:e.clientY,moved:false,wps:[[st.x,st.y]],segs:[],mode};return true}
+function drawJoin(segs){const out=[];for(const s of segs)for(const q of s){const l=out[out.length-1];if(!l||l[0]!==q[0]||l[1]!==q[1])out.push(q)}
+  // boucle retirée : si le tracé repasse par une case déjà visitée, on coupe le détour
+  const seen=new Map();for(let i=0;i<out.length;i++){const k=out[i][0]+','+out[i][1];if(seen.has(k)){const j=seen.get(k);out.splice(j+1,i-j);i=j;for(const [kk,v] of [...seen])if(v>j)seen.delete(kk)}else seen.set(k,i)}
+  return out}
+function pcDrawMove(e){const D=DRAW;if(!D.moved&&Math.hypot(e.clientX-D.sx,e.clientY-D.sy)<9)return;D.moved=true;
+  const [tx,ty]=tileAt(e);if(tx<0||ty<0||tx>=W||ty>=H)return;const last=D.wps[D.wps.length-1];
+  if(Math.max(Math.abs(tx-last[0]),Math.abs(ty-last[1]))>=3&&vis(tx,ty)){const seg=findPath({x:last[0],y:last[1]},{x:tx,y:ty},D.mode,1);if(seg){D.segs.push(seg.slice());D.wps.push([tx,ty])}}
+  const L=D.wps[D.wps.length-1],live=(L[0]!==tx||L[1]!==ty)&&vis(tx,ty)?findPath({x:L[0],y:L[1]},{x:tx,y:ty},D.mode,1):null;
+  build={a:D.a,b:null,path:drawJoin(live?[...D.segs,live]:D.segs),cost:0,mode:D.mode,lvl:build.lvl};$('#hint').textContent='Relâchez sur une gare ou une '+(D.mode==='rail'?'voie':'route')+' existante · clic droit pour annuler';$('#hint').style.display='block';DIRTY=1}
+function pcDrawUp(e){const D=DRAW;DRAW=null;if(!D.moved){tap(e.clientX,e.clientY);return}
+  const [tx,ty]=tileAt(e),end=netPoint(tx,ty,D.mode),m=D.mode;
+  const reset=msg=>{build={a:null,b:null,path:null,cost:0,mode:m,lvl:build.lvl};updHint();DIRTY=1;if(msg)toast(msg)};
+  if(!end)return reset(`Relâchez sur une gare ou un point d’une ${m==='rail'?'voie':'route'} existante pour terminer le tracé.`);
+  if(end===D.a||(end.x===D.a.x&&end.y===D.a.y))return reset();
+  const L=D.wps[D.wps.length-1],last=findPath({x:L[0],y:L[1]},end,m,1);if(!last)return reset('Aucun tracé possible jusque-là');
+  const p=drawJoin([...D.segs,last]);if(p.length<2)return reset();
+  const E=edgeMap(m);if(p.every((q,i)=>!i||E.has(ekey(tkey(...p[i-1]),tkey(...q)))))return reset('Déjà relié par le réseau');
+  const best=bestLvl(m);let lvl=m==='road'?(lastLvl.road||best):(lastLvl.rail||1);lvl=clamp(lvl,1,best);if(m==='road'&&ROADL[lvl].minW)lvl=4;
+  build={a:D.a,b:end,path:null,cost:0,mode:m,lvl,eco:p,dir:null,route:'eco',over:false,xover:false,drawn:1};buildPathOf();openView({k:'build'});updHint();DIRTY=1}
+// survol : ce qu'il y a sous le curseur (souris seulement)
+function pcHover(e){const el=$('#tip');if(!el)return;if(!e||e.pointerType!=='mouse'||!G||home.classList.contains('open')){el.style.display='none';return}
+  const [tx,ty]=tileAt(e);let t='';if(tx>=0&&ty>=0&&tx<W&&ty<H&&vis(tx,ty)){const i=idx(tx,ty),st=stationAt(tx,ty,0);
+    if(st)t=`${SK[st.kind].i} ${st.name}${st.ct.length?' · '+st.ct.length+' ville(s)':''}${st.ci.length?' · '+st.ci.length+' industrie(s)':''}`;
+    else if(indGrid[i]){const d=G.inds[indGrid[i]-1],D=IND[d.type];t=`${indIcon(d)} ${d.name}${D.site?'':' · '+(D.in?D.in.map(g=>CARGO[g].i).join('+')+' → ':'')+CARGO[D.out].i+' '+d.prod+'/mois'}`}
+    else if(townG[i]){const tw=G.towns[townG[i]-1];t=`🏘️ ${tw.name} · ${fmtN(tw.pop)} hab.${townNeeds(tw).length?' · '+townNeeds(tw).map(n=>CARGO[n].i+Math.round((tw.sat[n]||0)*100)+'%').join(' '):''}`}
+    else if(roadN[i]||railN[i]){const L=G.links.find(L=>L.path.some(q=>q[0]===tx&&q[1]===ty));if(L)t=L.mode==='rail'?`🛤️ ${RAILL[L.lvl||1].n}`:`🛣️ ${ROADL[L.lvl||1].n}`}}
+  if(!t){el.style.display='none';return}el.textContent=t;el.style.display='block';el.style.left=(e.clientX+14)+'px';el.style.top=(e.clientY+14)+'px'}
 // ====================== PETITES IMAGES DES VÉHICULES (0.10.3 essai) ======================
 // Dessins vectoriels simples, générés selon le mode, l'usage et l'époque du modèle (aucun fichier image).
 function vehSVG(M){const c=M.col||(M.k==='pass'?'#c8553d':'#4a6b8a'),y=M.y,W2=72,H2=30,wheel=(x,yy,r=3.4)=>`<circle cx="${x}" cy="${yy}" r="${r}" fill="#222"/><circle cx="${x}" cy="${yy}" r="${r*.4}" fill="#999"/>`;
