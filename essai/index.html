@@ -196,7 +196,8 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
   <button data-m="road">🛣️<small>Route</small></button>
   <button data-m="rail">🛤️<small>Rail</small></button>
   <button data-m="line">🚏<small>Ligne</small></button>
-  <button data-p="lines">📋<small>Gestion</small><span class="badge" id="alb" style="background:var(--bad);color:#fff"></span></button>
+  <button data-p="lines">📋<small>Gestion</small></button>
+  <button data-p="alerts">⚠️<small>Alertes</small><span class="badge" id="alb" style="background:var(--bad);color:#fff"></span></button>
   <button data-p="goals">🎯<small>Étapes</small><span class="badge" id="tokb"></span></button>
   <button data-p="menu">☰<small>Menu</small></button>
 </nav>
@@ -207,7 +208,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.12.3 essai'; // remplacé par build.py
+const VER_TXT='0.12.5 essai'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -314,7 +315,7 @@ const CLS={
   couvert:{n:'Fourgon',i:'📦',c:'#8a3a2a'},
   citerne:{n:'Citerne',i:'🛢️',c:'#2a2a30'},
   betail:{n:'Bétaillère',i:'🐄',c:'#a08f6a'}};
-const CLS_OF={wheat:'vrac',coal:'vrac',iron:'vrac',wood:'plateau',planks:'plateau',steel:'plateau',bread:'couvert',veg:'couvert',tools:'couvert',clothes:'couvert',meat:'couvert',appl:'couvert',plastic:'couvert',oil:'citerne',fuel:'citerne',cattle:'betail',fish:'couvert',grapes:'couvert',wine:'couvert',stone:'vrac',cement:'vrac'};
+const CLS_OF={wheat:'vrac',coal:'vrac',iron:'vrac',wood:'plateau',planks:'plateau',steel:'plateau',bread:'couvert',veg:'couvert',tools:'couvert',clothes:'couvert',meat:'couvert',appl:'couvert',plastic:'couvert',oil:'citerne',fuel:'citerne',cattle:'betail',fish:'couvert',grapes:'couvert',wine:'couvert',stone:'vrac',cement:'vrac',wool:'couvert'}; // laine : oubliée jusqu'en 0.12.4 (aucun véhicule ne pouvait la charger)
 const clsOf=t=>t==='pass'?'pass':CLS_OF[t];
 const clsAvail=()=>Object.keys(CLS).filter(c=>Object.keys(CLS_OF).some(t=>CLS_OF[t]===c&&cargoYear(t)<=ery()));
 const nWag=v=>VM[v.model].m==='rail'?(v.wg?v.wg.length:0):0;
@@ -1612,7 +1613,7 @@ function createLine(){
   if(draft.edit){const l=lineById(draft.edit);if(l){l.stops=draft.stops.slice();recomputeLine(l);computeBlocked();refreshAcc();
     for(const v of G.vehs)if(v.line===l.id){v.leg=0;v.d=0;v.k=0;v.st='load';v.wait=1}
     draft=null;setMode('view');openView({k:'line',id:l.id});toast('🚏 '+l.name+' modifiée');return}}
-  const l={id:G.nid++,name:'Ligne '+(G.lines.length+1),color:LCOL[G.lines.length%LCOL.length],mode:draft.mode,stops:draft.stops.slice(),py:0,ply:0,minLoad:0,auto:0,born:G.month};
+  const l={id:G.nid++,name:'Ligne '+(G.lines.length+1),color:LCOL[G.lines.length%LCOL.length],mode:draft.mode,stops:draft.stops.slice(),py:0,ply:0,minLoad:0,auto:G.autoDef?1:0,born:G.month};
   G.lines.push(l);recomputeLine(l);refreshAcc();draft=null;setMode('view');openView({k:'line',id:l.id});
   toast('🚏 '+l.name+' créée — achetez-lui des véhicules');
 }
@@ -1659,9 +1660,13 @@ function autoSpur(st){for(let it=0;it<2;it++){const S=spurTarget(st);if(!S)retur
 // ====================== RENDU ======================
 // terrain dessiné par zone (512×512 px), mis en cache ; on ne crée que 2 zones par image pour rester fluide
 const PC=new Map();let pcBudget=2;
-function parcelCanvas(p){let c=PC.get(p);if(c){PC.delete(p);PC.set(p,c);return c}
+// 0.12.4 (retour de testeur : sol noir par moments) : le navigateur peut « perdre » une image en mémoire (carte graphique réinitialisée,
+// onglet longtemps en arrière-plan) ; elle est alors refaite. Le cache suit aussi le nombre de zones visibles (grand écran dézoomé).
+let pcMax=40;
+function parcelCanvas(p){let c=PC.get(p);if(c&&c.__g&&c.__g.isContextLost&&c.__g.isContextLost()){PC.delete(p);c=null}
+  if(c){PC.delete(p);PC.set(p,c);return c}
   if(pcBudget<=0)return null;pcBudget--;ensureAround(p);
-  c=document.createElement('canvas');c.width=c.height=P*T;const g=c.getContext('2d'),R=rng(G.seed+7+p*131),x0=(p%PN)*P,y0=((p/PN)|0)*P,M=RM();
+  c=document.createElement('canvas');c.width=c.height=P*T;const g=c.getContext('2d');c.__g=g;const R=rng(G.seed+7+p*131),x0=(p%PN)*P,y0=((p/PN)|0)*P,M=RM();
   for(let y=y0;y<y0+P;y++)for(let x=x0;x<x0+P;x++){
     const t=ter[idx(x,y)],px=(x-x0)*T,py=(y-y0)*T,v=R();
     if(t===3){
@@ -1686,7 +1691,7 @@ function parcelCanvas(p){let c=PC.get(p);if(c){PC.delete(p);PC.set(p,c);return c
       g.fillStyle='#d8434399';for(const [dx,dy] of[[1,0],[0,1],[-1,0],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=W||ny>=H)continue;const j=idx(nx,ny);
         if(M.fr[i]&&!M.fr[j]&&ter[j]!==3&&t!==3)g.fillRect(px+(dx>0?T-2:0),py+(dy>0?T-2:0),dx?2:T,dy?2:T)}}
   }
-  PC.set(p,c);while(PC.size>40)PC.delete(PC.keys().next().value);return c}
+  PC.set(p,c);while(PC.size>pcMax)PC.delete(PC.keys().next().value);return c}
 function renderTerrain(){PC.clear()}
 // emplacements des bâtiments, du centre vers l'extérieur. Le rayon suit la taille de la ville (plus de carré à 12 cases),
 // et le contour ondule (quelques lobes propres à chaque ville) pour une forme arrondie mais naturelle.
@@ -1860,10 +1865,12 @@ function draw(){
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#10171e';ctx.fillRect(0,0,vw,vh);
   const z=cam.z,ox=vw/2-cam.x*z,oy=vh/2-cam.y*z;
   ctx.setTransform(dpr*z,0,0,dpr*z,dpr*ox,dpr*oy);
-  ctx.imageSmoothingEnabled=false;pcBudget=2;
+  ctx.imageSmoothingEnabled=false;pcBudget=2;let pcMiss=0;
   const vx0=Math.max(0,Math.floor((cam.x-vw/2/z)/(P*T))),vx1=Math.min(PN-1,Math.floor((cam.x+vw/2/z)/(P*T))),vy0=Math.max(0,Math.floor((cam.y-vh/2/z)/(P*T))),vy1=Math.min(PN-1,Math.floor((cam.y+vh/2/z)/(P*T)));
+  pcMax=Math.max(40,Math.ceil((vx1-vx0+1)*(vy1-vy0+1)*1.5));
   for(let py=vy0;py<=vy1;py++)for(let px=vx0;px<=vx1;px++){const p=py*PN+px;if(!G.par[p]&&!parcelAdj(p))continue;const c=parcelCanvas(p);
-    if(c)ctx.drawImage(c,px*P*T,py*P*T);else{ctx.fillStyle='#5f8a45';ctx.fillRect(px*P*T,py*P*T,P*T,P*T)}}
+    if(c)ctx.drawImage(c,px*P*T,py*P*T);else{pcMiss=1;ctx.fillStyle='#5f8a45';ctx.fillRect(px*P*T,py*P*T,P*T,P*T)}}
+  if(pcMiss)DIRTY=1; // des zones restent à dessiner : on redessine à l'image suivante même à l'arrêt (économie de batterie)
   const stT=new Set(G.stations.map(s=>idx(s.x,s.y)));
   const yy=ery();
   for(const tw of G.towns){if(!townVis(tw))continue;const sp=townSpots(tw);let cap=0,k=0;
@@ -2279,17 +2286,17 @@ function renderView(keep){DIRTY=1;
     <div class="sec">Réglages</div>
     <div class="row"><span>Attendre au départ (arrêt 1)</span><span class="seg" style="margin:0">${[[0,'Non'],[.5,'50 %'],[1,'Plein']].map(([x,t])=>`<button class="${ml===x?'on':''}" data-a="lmin" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
     <div class="row"><span>Renouveler les véhicules usés</span><span class="seg" style="margin:0">${[[0,'Non'],[1,'Auto']].map(([x,t])=>`<button class="${(l.auto||0)===x?'on':''}" data-a="lauto" data-id="${l.id}" data-v="${x}">${t}</button>`).join('')}</span></div>
-    <div class="sec">Véhicules (${vs.length})</div>
-    ${vs.map(x=>{const M=VM[x.model],ld=load(x),cap=capOf(x),age=ageOf(x),life=lifeOf(x),N=newestModel(M,l),old=age>life;
+    <div class="sec" data-a="vfold" style="cursor:pointer">${OPTS.vfold&&!v.veh?'▸':'▾'} Véhicules (${vs.length})<span class="sub" style="float:right;font-weight:400">${OPTS.vfold&&!v.veh?'afficher':'masquer'}</span></div>
+    ${OPTS.vfold&&!v.veh?'':vs.map(x=>{const M=VM[x.model],ld=load(x),cap=capOf(x),age=ageOf(x),life=lifeOf(x),N=newestModel(M,l),old=age>life;
       const chips=M.m==='rail'?(M.k==='pass'?`<span>🚃 ${nWag(x)} / ${M.mw} wagons</span>`:(x.wg||[]).map((c,i)=>`<button class="chip" data-a="wcyc" data-id="${x.id}" data-i="${i}" title="${CLS[c].n}">${CLS[c].i}</button>`).join('')):(M.k==='cargo'?`<button class="chip" data-a="bcyc" data-id="${x.id}">${CLS[x.body||'couvert'].i} ${CLS[x.body||'couvert'].n}</button>`:'');
       return`<div class="veh" style="${v.veh===x.id?'background:#33414e;border-radius:8px;padding-left:6px':''}"><div class="i">${vehSVG(M)}<b>${esc(M.n)}</b>
       <span class="sub">${BLOCK.has(x.id)?'⛔ en attente de voie libre · ':''}${x.bd?'🔧 en panne · ':''}${x.ww?'⏳ attend son chargement · ':''}${ld}/${cap} ${x.cargo.map(b=>CARGO[b.t].i).join('')} · ${fmt(x.py)} cette année</span>
       <span class="sub" style="display:block;color:${old?'var(--bad)':age>life*.8?'#ffcf7a':'var(--mut)'}">${Math.floor(age)} an(s) / ${life}${old?' · usé : entretien +'+Math.round((oldF(x)-1)*100)+' %, pannes':''}</span>
       ${chips?`<div class="wag">${M.m==='rail'?`<button class="btn s sm" data-a="wag" data-id="${x.id}" data-d="-1" ${nWag(x)<=1?'disabled':''}>−</button>`:''}${chips}${M.m==='rail'?`<button class="btn s sm" data-a="wag" data-id="${x.id}" data-d="1" ${nWag(x)>=M.mw?'disabled':''}>+ ${fmtS(M.wp)}</button>`:''}</div>`:''}
       ${old||N!==M?`<div class="wag"><button class="btn s sm" data-a="repl" data-id="${x.id}">🔄 Remplacer${N!==M?' par '+esc(N.n):''}</button></div>`:''}</div>
-      <div style="display:flex;flex-direction:column;gap:4px"><button class="btn sm" data-a="dup" data-id="${x.id}">＋ Copier</button><button class="btn s sm" data-a="sell" data-id="${x.id}">Vendre<br><small>${fmtS(resale(x))}</small></button></div></div>`}).join('')||'<p class="sub">Aucun véhicule : la ligne ne transporte rien.</p>'}
-    ${vs.some(x=>VM[x.model].k==='cargo')?'<p class="sub">Touchez un wagon ou une caisse pour changer son type (⛰️ vrac, 🪵 plateau, 📦 fourgon, 🛢️ citerne, 🐄 bétaillère).</p>':''}
-    <div class="sec">Acheter</div>
+      <div style="display:flex;flex-direction:column;gap:4px"><button class="btn sm" data-a="dup" data-id="${x.id}">＋ Copier</button><button class="btn s sm" data-a="sell" data-id="${x.id}">Vendre<br><small>${fmtS(resale(x))}</small></button></div></div>`}).join('')||'<p class="sub">Aucun véhicule : la ligne ne transporte rien.</p>'}${OPTS.vfold&&!v.veh&&!vs.length?'<p class="sub">Aucun véhicule : la ligne ne transporte rien.</p>':''}
+    ${!(OPTS.vfold&&!v.veh)&&vs.some(x=>VM[x.model].k==='cargo')?'<p class="sub">Touchez un wagon ou une caisse pour changer son type (⛰️ vrac, 🪵 plateau, 📦 fourgon, 🛢️ citerne, 🐄 bétaillère).</p>':''}
+    <div class="sec" style="border-top:2px solid var(--acc);padding-top:8px;margin-top:10px">🛒 Acheter un véhicule</div>
     ${l.mode==='rail'&&S.full?`<p class="warn">⛔ Voie pleine (« ${RAILL[S.full.lvl||1].n} » : ${railCap(S.full)} train(s) max). Améliorez-la pour ajouter un train. <button class="btn s sm" data-a="olink" data-id="${S.full.id}">Améliorer</button></p>`:''}
     ${nar?'<p class="sub">〰️ Ce trajet passe par une rivière étroite : seuls les bateaux de rivière y naviguent, et au-delà d’un bateau par tronçon ils se gênent et ralentissent.</p>':''}
     ${models.map(M=>{const rail=M.m==='rail',w=rail?Math.min(3,M.mw):0,price=M.p+w*(M.wp||0),u=M.k==='pass'?'places':'unités';
@@ -2314,20 +2321,20 @@ function renderView(keep){DIRTY=1;
     ${issues.map(([a,b])=>`<p class="warn">⚠️ Pas de ${d.mode==='rail'?'voie ferrée':d.mode==='sea'?'voie d’eau navigable':'route'} entre ${esc(stById(a).name)} et ${esc(stById(b).name)}.${d.mode==='sea'?` Ces deux ports ne sont pas sur la même étendue d’eau (zones explorées et voisines).`:''}</p>`).join('')}
     <div class="btns"><button class="btn" data-a="mkline" ${d.stops.length<2||issues.length||badSt.length?'disabled':''}>${d.edit?'Enregistrer':'Créer la ligne'}</button>${d.edit?`<button class="btn s" data-a="dclr">Vider</button>`:''}<button class="btn s" data-a="cancell">Annuler</button></div>`;
   }
-  else if(v.k==='lines'){const tab=v.tab||'lines';
-    const al=alerts();const tabs=`<div class="seg">${[['alerts','⚠️ '+al.length],['lines','🚏 Lignes'],['inds','🏭'],['towns','🏘️']].map(([k,t])=>`<button class="${tab===k?'on':''}" data-a="ltab" data-t="${k}">${t}</button>`).join('')}</div>`;
+  else if(v.k==='lines'||v.k==='alerts'){const tab=v.k==='alerts'?'alerts':v.tab==='alerts'?'lines':(v.tab||'lines');
+    const al=alerts();const tabs=v.k==='alerts'?'':`<div class="seg">${[['lines','🚏 Lignes'],['inds','🏭 Industries'],['towns','🏘️ Villes']].map(([k,t])=>`<button class="${tab===k?'on':''}" data-a="ltab" data-t="${k}">${t}</button>`).join('')}</div>`;
     let body='';
     if(tab==='alerts'){body=al.map(x=>`<div class="row" data-a="${x.a}" data-id="${x.id??''}"><span>${x.i} ${esc(x.t)}</span><span class="r">›</span></div>`).join('')||'<p class="sub">✅ Rien à signaler.</p>'}
     else if(tab==='lines'){const rows=G.lines.map(l=>{const vs=G.vehs.filter(x=>x.line===l.id),cost=vs.reduce((a,x)=>a+runOf(x),0)*DF().run;return{l,n:vs.length,m:(l.ply||0)-cost,ok:LR[l.id]?.ok,old:vs.filter(x=>ageOf(x)>lifeOf(x)).length,blk:vs.filter(x=>BLOCK.has(x.id)).length}}).sort((a,b)=>b.m-a.m);
       body=rows.map(({l,n,m,ok,old,blk})=>`<div class="row" data-a="oline" data-id="${l.id}"><span><span class="dot" style="background:${l.color}"></span>${esc(l.name)} ${MODE_I[l.mode]} · ${n} véh.${ok?'':' ⚠️'}${old?' · 🔧'+old:''}${blk?' · ⛔'+blk:''}<br><span class="sub">cette année ${fmt(l.py)}</span></span><span class="r" style="color:var(${m>=0?'--good':'--bad'})">${fmt(m)}<br><span class="sub">marge l’an passé</span></span></div>`).join('')||'<p class="sub">Pas encore de ligne.</p>';
       body+=`<div class="btns"><button class="btn" data-a="newline">+ Nouvelle ligne</button></div>`;
-      if(al.length)body=`<div class="row" data-a="ltab" data-t="alerts" style="background:#3a2a22;border-radius:8px;padding:6px 8px"><span>⚠️ ${al.length} point${al.length>1?'s':''} à regarder · ${esc(al[0].t)}${al.length>1?'…':''}</span><span class="r">›</span></div>`+body}
+      if(G.lines.length){const na=G.lines.filter(l=>l.auto).length;body=`<div class="row"><span>🔄 Toutes les lignes : renouveler les véhicules usés<br><span class="sub">${na} ligne${na>1?'s':''} sur ${G.lines.length} en automatique · réglage repris par les nouvelles lignes</span></span><span class="seg" style="margin:0;flex-shrink:0"><button class="${!G.autoDef&&!na?'on':''}" data-a="lautoall" data-v="0">Non</button><button class="${G.autoDef&&na===G.lines.length?'on':''}" data-a="lautoall" data-v="1">Auto</button></span></div>`+body}}
     else if(tab==='inds'){const served=servedSet();
       body=G.inds.filter(d=>d.on).map(d=>{const D=IND[d.type],ok=G.stations.some(s=>served.has(s.id)&&s.ci.includes(d.id));return{d,D,ok}}).sort((a,b)=>(b.ok-a.ok)||(b.d.prod-a.d.prod))
         .map(({d,D,ok})=>`<div class="row" data-a="oind" data-id="${d.id}"><span>${D.i} ${esc(d.name)}<br><span class="sub">${D.in?D.in.map(t=>CARGO[t].i).join('+')+' → ':''}${ci(D.out)}</span></span><span class="r">${ok?'✅':'❌'} ${d.prod}/mois</span></div>`).join('')}
     else{body=G.towns.filter(townVis).sort((a,b)=>b.pop-a.pop).map(tw=>{const ns=townNeeds(tw);
         const A=Math.round(attract(tw)*100),m=(tw.migIn||0)-(tw.migOut||0);return`<div class="row" data-a="otown" data-id="${tw.id}"><span>🏘️ ${esc(tw.name)} · ${fmtN(tw.pop)}<br><span class="sub">⭐ ${A} · ${ns.map(n=>CARGO[n].i+' '+Math.round((tw.sat[n]||0)*100)+' %').join(' · ')}</span></span><span class="r">${tw.g?'+'+(tw.g*1200).toFixed(1).replace('.',',')+' %/an':''}${Math.abs(m)>=1?`<br><span class="sub" style="color:var(${m>0?'--good':'--bad'})">${m>0?'+':''}${fmtN(m)}/mois</span>`:''}</span></div>`}).join('')}
-    h=`<div class="sh-h"><h3>📋 Gestion</h3><button class="x" data-a="close">✕</button></div>${tabs}${body}`;
+    h=`<div class="sh-h"><h3>${v.k==='alerts'?'⚠️ Alertes':'📋 Gestion'}</h3><button class="x" data-a="close">✕</button></div>${tabs}${body}`;
   }
   else if(v.k==='newgame'){const dk=v.diff||'normal',mk=v.map!==undefined?v.map:(G&&G.map)||'';
     const maps=[['','🎲 Monde imaginaire','Carte aléatoire, différente à chaque partie']];
@@ -2442,7 +2449,7 @@ function renderView(keep){DIRTY=1;
     <p>🗺️ La carte s’agrandit sans fin : chaque <b>étape 🎯</b> réussie (et certains <b>contrats 📜</b>) donne une concession pour explorer une zone voisine. Plus on s’éloigne, plus on trouve les industries des époques avancées.</p>
     <p>👷 Les industries ont besoin de <b>travailleurs</b> : amenez des voyageurs à leur gare pour augmenter leur production. Les villes <b>attractives</b> (besoins satisfaits, bien desservies, emplois accessibles) attirent les habitants des villes voisines.</p>
     <p>📜 Les <b>contrats</b> demandent de livrer une quantité à une ville ou une usine avant une date, contre une prime.</p>
-    <p>⛏️ Les mines <b>s’épuisent</b>, des <b>événements</b> (hiver, grève, crise de 1929…) bousculent l’économie. L’onglet ⚠️ de 📋 Gestion signale les problèmes.</p>
+    <p>⛏️ Les mines <b>s’épuisent</b>, des <b>événements</b> (hiver, grève, crise de 1929…) bousculent l’économie. Le bouton ⚠️ Alertes de la barre du bas signale les problèmes.</p>
     <div class="btns"><button class="btn" data-a="close">C’est parti</button></div>
     ${innerWidth>=760?'<p class="sub">⌨️ '+KEYHELP+'</p>':''}
     <div class="btns"><button class="btn" data-a="tuto">🎓 Relancer le tutoriel</button></div>`;
@@ -2560,6 +2567,8 @@ const ACT={
     if(n===1)for(const k in P)if(P[k]===1)delete P[k]; // une seule priorité par arrêt
     if(n)P[d.t]=n;else delete P[d.t];if(!Object.keys(P).length)delete l.pri[sid];renderView(true)},
   lauto:d=>{const l=lineById(+d.id);if(l){l.auto=+d.v;renderView(true)}},
+  lautoall:d=>{G.autoDef=+d.v;for(const l of G.lines)l.auto=+d.v;toast(+d.v?'🔄 Toutes les lignes renouvellent leurs véhicules usés':'🔄 Renouvellement automatique coupé partout');renderView(true)},
+  vfold:()=>{OPTS.vfold=!OPTS.vfold;if(view)view.veh=null;saveOpts();renderView(true)},
   editl:d=>{const l=lineById(+d.id);if(!l)return;draft={stops:l.stops.slice(),mode:l.mode,edit:l.id};if(mode==='line')mode='view';setMode('line')},
   dclr:()=>{if(draft){draft.stops=[];renderView(true)}},
   ltab:d=>openView({k:'lines',tab:d.t}),
@@ -2880,7 +2889,7 @@ const TUTO=[
     ok:()=>G.vehs.some(v=>VM[v.model].k==='cargo'&&v.py>0)},
   {t:()=>`🗺️ Bravo, première livraison payée ! Dernière notion : les concessions. Votre compagnie ne peut construire que sur les zones qu’elle a explorées ; le reste de la carte est grisé. Une concession est le droit d’explorer une zone voisine (elle coûte aussi des frais d’exploration). On en gagne en réussissant les 🎯 Étapes et certains 📜 Contrats, ou on l’achète au prix fort. 🎁 Pour avoir suivi le tutoriel, une concession vous est offerte : touchez une zone grisée en bordure de votre territoire, puis « Explorer cette zone ».`,
     gift:1,see:()=>tutoZone(),btn:null,ok:()=>G.par.filter(Boolean).length>(G.tutoPar||0)},
-  {t:()=>`Bravo, vous savez tout l’essentiel ! Pour la suite : 🎯 Étapes donne vos objectifs (et des concessions pour explorer), 📋 Gestion signale les lignes qui ne transportent rien et pourquoi, le bouton 🗺️ en haut à droite affiche des calques. Bon jeu !`,btn:'goals',ok:()=>false,end:1}];
+  {t:()=>`Bravo, vous savez tout l’essentiel ! Pour la suite : 🎯 Étapes donne vos objectifs (et des concessions pour explorer), ⚠️ Alertes signale les lignes qui ne transportent rien et pourquoi, le bouton 🗺️ en haut à droite affiche des calques. Bon jeu !`,btn:'goals',ok:()=>false,end:1}];
 // Paire de départ pour les marchandises : le producteur visible le plus proche d'un acheteur visible (industrie ou ville qui en a besoin).
 const TUTO_ART={wood:['du bois','de bois'],wheat:['du blé','de blé'],veg:['des légumes','de légumes'],coal:['du charbon','de charbon'],iron:['du minerai de fer','de minerai'],cattle:['du bétail','de bétail'],wool:['de la laine','de laine'],oil:['du pétrole','de pétrole']};
 const tutoArt=(g,de)=>(TUTO_ART[g]||[CARGO[g].n.toLowerCase(),CARGO[g].n.toLowerCase()])[de?1:0];
@@ -3417,7 +3426,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},crossOther,get ter(){return ter},DF,updNeeds,freshF,gNow,IND,CARGO,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},crossOther,vClasses,get ter(){return ter},DF,updNeeds,freshF,gNow,IND,CARGO,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
