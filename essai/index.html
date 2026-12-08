@@ -212,7 +212,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.12.12 essai'; // remplacé par build.py
+const VER_TXT='0.12.13 essai'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -302,12 +302,12 @@ const VEH=[
   {id:'dili',n:'Diligence',m:'road',k:'pass',y:1850,cap:14,s:14,p:6000,run:800},
   {id:'char',n:'Charrette',m:'road',k:'cargo',y:1850,cap:12,s:13,p:5000,run:900},
   // essai 0.12.12 (idée de Cédric) : véhicules routiers intermédiaires, il n'y avait rien entre 1850 et 1905-1910
-  {id:'malle',n:'Malle-poste',m:'road',k:'pass',y:1860,cap:20,s:16,p:9000,run:1200},
-  {id:'charr',n:'Charrette renforcée',m:'road',k:'cargo',y:1862,cap:18,s:13,p:8000,run:1300},
-  {id:'omnic',n:'Omnibus à chevaux',m:'road',k:'pass',y:1872,cap:28,s:12,p:12000,run:1700},
-  {id:'chariot',n:'Chariot à quatre chevaux',m:'road',k:'cargo',y:1875,cap:24,s:12,p:12000,run:1800},
-  {id:'omniv',n:'Omnibus à vapeur',m:'road',k:'pass',y:1890,cap:32,s:18,p:18000,run:2600},
-  {id:'tvr',n:'Tracteur routier à vapeur',m:'road',k:'cargo',y:1890,cap:32,s:16,p:20000,run:3000},
+  {id:'malle',n:'Malle-poste',m:'road',k:'pass',y:1860,cap:20,s:16,p:9000,run:1500},
+  {id:'charr',n:'Charrette renforcée',m:'road',k:'cargo',y:1862,cap:18,s:13,p:8000,run:1600},
+  {id:'omnic',n:'Omnibus à chevaux',m:'road',k:'pass',y:1872,cap:28,s:12,p:12000,run:2100},
+  {id:'chariot',n:'Chariot à quatre chevaux',m:'road',k:'cargo',y:1875,cap:24,s:12,p:12000,run:2250},
+  {id:'omniv',n:'Omnibus à vapeur',m:'road',k:'pass',y:1890,cap:32,s:18,p:18000,run:3250},
+  {id:'tvr',n:'Tracteur routier à vapeur',m:'road',k:'cargo',y:1890,cap:32,s:16,p:20000,run:3750},
   {id:'omni',n:'Omnibus à moteur',m:'road',k:'pass',y:1905,cap:34,s:30,p:22000,run:2800},
   {id:'cam1',n:'Camion à chaîne',m:'road',k:'cargo',y:1910,cap:30,s:25,p:22000,run:3200}, // 18 places avant 0.12.12
   {id:'cam2',n:'Camion',m:'road',k:'cargo',y:1930,cap:26,s:55,p:30000,run:4500},
