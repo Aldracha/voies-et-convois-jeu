@@ -212,7 +212,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.12.9'; // remplacé par build.py
+const VER_TXT='0.12.11'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -343,6 +343,8 @@ const vClasses=v=>{const M=VM[v.model];return M.k==='pass'?['pass']:M.m==='rail'
 // 0.12.9 (retour de Mimite : « +736 % » après 73 ans d'abandon) : plafonné à +100 % ; 10 ans après la fin de vie, le véhicule
 // est hors d'usage et reste à quai jusqu'à son remplacement.
 const OLD_MAX=10;
+// croissance mensuelle des villes (0.12.10) : base, desserte voyageurs, besoins satisfaits, quartier financé ; freinée par la taille
+const G_BASE=.0004,G_PASS=.0016,G_NEED=.005,G_INV=.0024,G_HALF=30000;
 const ageOf=v=>(G.month-v.born)/12;
 const lifeOf=v=>{const m=VM[v.model].m;return m==='rail'?25:m==='sea'?30:m==='air'?20:15};
 const oldF=v=>{const a=ageOf(v)-lifeOf(v);return a>0?1+.1*Math.min(a,OLD_MAX):1};
@@ -1296,10 +1298,12 @@ function monthly(){
   for(const tw of G.towns){if(!townVis(tw))continue;
     const sts=G.stations.filter(s=>served.has(s.id)&&s.ct.includes(tw.id));
     if(sts.length){const gen=tw.pop/12*1.25*(rivAt(tw)?.75:1); /* ×1,25 : une partie des voyageurs n'a pas de destination joignable */for(const s of sts)passGen(s,gen/sts.length)}
-    const needs=townNeeds(tw);let g=.001+(sts.length&&tw.pass>0?.004:0);tw.sat={};const boom=evOn('boom')?2:1;
-    for(const n of needs){tw.sat[n]=needStat(tw,n,true).sat;g+=.012/Math.max(needs.length,tier(tw.pop))*tw.sat[n]}
-    if((tw.inv||0)>G.month)g+=.006; // quartier financé : croissance accélérée pendant 5 ans
-    g*=boom;tw.recv={};tw.lpass=tw.pass||0;tw.pass=0;tw.g=g;tw.pop=tw.pop*(1+g);
+    // 0.12.10 (retour de Kort, mesuré : ×6 à ×7 en 30 ans, jusqu'à ×14 pour les plus grandes) : croissance ÷2,5 et freinée
+    // par la taille (moitié à 30 000 hab.) → une ville bien desservie double ou triple en 30 ans
+    const needs=townNeeds(tw);let g=G_BASE+(sts.length&&tw.pass>0?G_PASS:0);tw.sat={};const boom=evOn('boom')?2:1;
+    for(const n of needs){tw.sat[n]=needStat(tw,n,true).sat;g+=G_NEED/Math.max(needs.length,tier(tw.pop))*tw.sat[n]}
+    if((tw.inv||0)>G.month)g+=G_INV; // quartier financé : croissance accélérée pendant 5 ans
+    g*=boom/(1+tw.pop/G_HALF);tw.recv={};tw.lpass=tw.pass||0;tw.pass=0;tw.g=g;tw.pop=tw.pop*(1+g);
     const add=updNeeds(tw);if(add.length&&G.month>1){toast(`🏘️ ${tw.name} réclame désormais : ${add.map(ci).join(', ')}`);for(const g of add)ensureGood(g,tw)}
   }
   migratePop();
@@ -1378,12 +1382,12 @@ const GOALS=[
   {n:'Bâtisseurs',d:'Livrer 500 planches',g:'planks',t:500,v:()=>dl('planks'),r:40000},
   {n:'Pain quotidien',d:'Livrer 800 pains',g:'bread',t:800,v:()=>dl('bread'),r:50000},
   {n:'Réseau naissant',d:'Exploiter 6 lignes avec véhicules',t:6,v:activeLines,r:60000},
-  {n:'Bourg prospère',d:'Une ville atteint 3 500 habitants',t:3500,v:maxPop,r:80000},
+  {n:'Bourg prospère',d:'Une ville atteint 2 500 habitants',t:2500,v:maxPop,r:80000}, // 3 500 avant la croissance ralentie (0.12.10)
   {n:'Âge de l’acier',d:'Livrer 400 acier (dès 1875)',g:'steel',t:400,v:()=>dl('steel'),r:100000},
   {n:'Outillage',d:'Livrer 400 outils',g:'tools',t:400,v:()=>dl('tools'),r:120000},
   {n:'Grand voyageur',d:'Transporter 10 000 passagers',t:10000,v:()=>dl('pass'),r:150000},
   {n:'Textile',d:'Livrer 500 vêtements (dès 1900)',g:'clothes',t:500,v:()=>dl('clothes'),r:200000},
-  {n:'Métropole',d:'Une ville atteint 6 000 habitants',t:6000,v:maxPop,r:250000},
+  {n:'Métropole',d:'Une ville atteint 4 500 habitants',t:4500,v:maxPop,r:250000}, // 6 000 avant 0.12.10
   {n:'Or noir',d:'Livrer 800 carburant (dès 1930)',g:'fuel',t:800,v:()=>dl('fuel'),r:300000},
   {n:'Société de consommation',d:'Livrer 800 électroménager (dès 1955)',g:'appl',t:800,v:()=>dl('appl'),r:500000}
 ];
@@ -1392,7 +1396,7 @@ function makeGoal(n){const k=n-GOALS.length,lvl=1+k*.35,y=ery(),R=rng((G.seed|0)
   const goods=CONSUMER.filter(g=>GOOD_Y[g]<=y),kind=['pass','del','pop','lines','money','del'][k%6];let g;
   if(kind==='pass'){const t=Math.round(8000*lvl/500)*500;g={k:'del',p:'pass',n:'Grand public',d:`Transporter ${fmtN(t)} passagers de plus`,t,base:dl('pass')}}
   else if(kind==='del'){const p=goods[(R()*goods.length)|0];const t=Math.round(600*lvl/50)*50;g={k:'del',p,n:'Approvisionnement',d:`Livrer ${fmtN(t)} de plus : ${ci(p)}`,t,base:dl(p)}}
-  else if(kind==='pop'){const t=Math.round(maxPop()*1.3/500)*500+500;g={k:'pop',n:'Grande ville',d:`Une ville atteint ${fmtN(t)} habitants`,t,base:0}}
+  else if(kind==='pop'){const t=Math.round(maxPop()*1.2/500)*500+500;g={k:'pop',n:'Grande ville',d:`Une ville atteint ${fmtN(t)} habitants`,t,base:0}}
   else if(kind==='lines'){const t=activeLines()+3;g={k:'lines',n:'Réseau étendu',d:`Exploiter ${t} lignes avec véhicules`,t,base:0}}
   else{const t=Math.max(500000,Math.round(G.fin.lInc*1.4/50000)*50000);g={k:'money',n:'Prospérité',d:`Encaisser ${fmtS(t)} de recettes en une année`,t,base:0}}
   g.n+=' '+(k+1);g.r=Math.round(150000*lvl/10000)*10000;return g}
