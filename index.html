@@ -212,7 +212,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois.v2',OLDKEY='voiesconvois.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.12.7'; // remplacé par build.py
+const VER_TXT='0.12.9'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -339,10 +339,15 @@ const capOf=v=>{const M=VM[v.model];return M.m==='rail'?nWag(v)*wcM(M):capM(M)};
 function capCls(v,c){const M=VM[v.model];if(M.m==='rail')return(v.wg||[]).filter(x=>x===c).length*wcM(M);return(M.k==='pass'?'pass':v.body)===c?capM(M):0}
 const loadCls=(v,c)=>v.cargo.reduce((s,b)=>s+(clsOf(b.t)===c?b.q:0),0);
 const vClasses=v=>{const M=VM[v.model];return M.k==='pass'?['pass']:M.m==='rail'?[...new Set(v.wg||[])]:[v.body||'couvert']};
-// Vieillissement : au-delà de la durée de vie, entretien +10 %/an et pannes de plus en plus fréquentes
+// Vieillissement : au-delà de la durée de vie, entretien +10 %/an et pannes de plus en plus fréquentes.
+// 0.12.9 (retour de Mimite : « +736 % » après 73 ans d'abandon) : plafonné à +100 % ; 10 ans après la fin de vie, le véhicule
+// est hors d'usage et reste à quai jusqu'à son remplacement.
+const OLD_MAX=10;
 const ageOf=v=>(G.month-v.born)/12;
 const lifeOf=v=>{const m=VM[v.model].m;return m==='rail'?25:m==='sea'?30:m==='air'?20:15};
-const oldF=v=>{const a=ageOf(v)-lifeOf(v);return a>0?1+.1*a:1};
+const oldF=v=>{const a=ageOf(v)-lifeOf(v);return a>0?1+.1*Math.min(a,OLD_MAX):1};
+const deadV=v=>ageOf(v)-lifeOf(v)>=OLD_MAX;           // hors d'usage
+const panneP=v=>deadV(v)?1:Math.min(.4,Math.max(0,(ageOf(v)-lifeOf(v))*.04)); // risque de panne à chaque départ
 const runOf=v=>{const M=VM[v.model];return(M.run+nWag(v)*(M.wr||0))*oldF(v)};
 const valOf=v=>{const M=VM[v.model];return M.p+nWag(v)*(M.wp||0)};
 const resale=v=>Math.round(valOf(v)*Math.max(.1,.8-ageOf(v)*.7/lifeOf(v)));
@@ -1295,7 +1300,7 @@ function monthly(){
     for(const n of needs){tw.sat[n]=needStat(tw,n,true).sat;g+=.012/Math.max(needs.length,tier(tw.pop))*tw.sat[n]}
     if((tw.inv||0)>G.month)g+=.006; // quartier financé : croissance accélérée pendant 5 ans
     g*=boom;tw.recv={};tw.lpass=tw.pass||0;tw.pass=0;tw.g=g;tw.pop=tw.pop*(1+g);
-    const add=updNeeds(tw);if(add.length&&G.month>1)toast(`🏘️ ${tw.name} réclame désormais : ${add.map(ci).join(', ')}`)
+    const add=updNeeds(tw);if(add.length&&G.month>1){toast(`🏘️ ${tw.name} réclame désormais : ${add.map(ci).join(', ')}`);for(const g of add)ensureGood(g,tw)}
   }
   migratePop();
   let run=0;for(const v of G.vehs)run+=runOf(v);
@@ -1309,8 +1314,12 @@ function monthly(){
     saveCloud();
   }
   // renouvellement automatique des véhicules en fin de vie
-  let ren=0;for(const l of G.lines)if(l.auto)for(const v of G.vehs.filter(x=>x.line===l.id&&ageOf(x)>lifeOf(x)))if(replaceVeh(v.id,true))ren++;
+  // 0.12.9 (retour de Mimite) : jamais à découvert — on garde une réserve de 2 mois de dépenses ; les plus vieux d'abord
+  let ren=0,held=0;const reserve=Math.max(0,(G.fin.lExp||G.fin.exp||0)/12*2);
+  const due=G.vehs.filter(v=>ageOf(v)>lifeOf(v)&&(lineById(v.line)||{}).auto).sort((a,b)=>ageOf(b)-ageOf(a));
+  for(const v of due){const c=replCost(v);if(G.money-c<reserve){held++;continue}if(replaceVeh(v.id,true))ren++}
   if(ren)toast(`🔄 ${ren} véhicule(s) renouvelé(s) automatiquement`);
+  if(held&&G.month%12===0)toast(`🔄 Renouvellement automatique en attente pour ${held} véhicule(s) : trésorerie trop juste (réserve de 2 mois de dépenses).`);
   // faillite
   if(G.money<0&&!G.sb){G.neg=(G.neg||0)+1;
     if(DF().bk){if(G.neg>=12){G.over=1;speed=0;document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',x.dataset.s==='0'));openView({k:'over'});snd('lose',1)}
@@ -1481,7 +1490,8 @@ function alerts(){const a=[],served=servedSet();
     const b=vs.filter(x=>BLOCK.has(x.id)).length;if(b)a.push({i:'⛔',t:`${l.name} : ${b} train(s) bloqué(s), voie pleine`,a:'oline',id:l.id});
     if(S.jam)a.push({i:'🚦',t:`${l.name} : circulation dense`,a:'oline',id:l.id});
     if(vs.length){const bad=lineFlows(l).filter(f=>!f.ok&&f.pr!==-1);if(bad.length)a.push({i:'🚫',t:`${l.name} : ${bad.map(f=>CARGO[f.t].i).join('')} sans acheteur sur la ligne`,a:'oline',id:l.id})}
-    const o=vs.filter(x=>ageOf(x)>lifeOf(x)).length;if(o&&!l.auto)a.push({i:'🔧',t:`${l.name} : ${o} véhicule(s) usé(s)`,a:'oline',id:l.id})}
+    const o=vs.filter(x=>ageOf(x)>lifeOf(x)).length,dd=vs.filter(deadV).length;
+    if(dd)a.push({i:'⛔',t:`${l.name} : ${dd} véhicule(s) hors d’usage, immobilisé(s)`,a:'oline',id:l.id});else if(o&&!l.auto)a.push({i:'🔧',t:`${l.name} : ${o} véhicule(s) usé(s)`,a:'oline',id:l.id})}
   {const worn=G.links.filter(L=>wearOf(L)>=.1);if(worn.length){const w=worn.sort((a,b)=>wearOf(b)-wearOf(a))[0];a.push({i:'🔧',t:`${worn.length} tronçon(s) usé(s) : vitesse jusqu’à −${Math.round(wearOf(w)*100)} %`,a:'olink',id:w.id})}}
   if(G.riv&&G.riv.lines.length)a.push({i:'🚌',t:`Concurrence : ${G.riv.lines.length} ligne(s) de ${G.riv.name}`,a:'rival'});
   for(const [id,n] of QW)if(n>=2){const s=stById(id);if(s)a.push({i:'🅿️',t:`${s.name} : ${n} véhicules attendent un quai`,a:'ost',id})}
@@ -1541,6 +1551,15 @@ function growInds(maxN,silent){G.grow=G.grow||{};const out=[];
   if(out.length){rebuildIndGrid();activateIndustries(true);TS={};for(const [d] of out)PC.delete(pIdx(d.x,d.y));refreshAcc();
     if(!silent)for(const [d,g,tw] of out)toast(`🏭 ${IND[d.type].i} ${d.name} s’installe : ${tw.name} réclame plus de ${CARGO[g].n.toLowerCase()} que la région ne peut en produire.`,true)}
   return out}
+// 0.12.9 (retour de Kort : « des villes réclament du carburant avant que les puits n'apparaissent ») : quand une ville d'une
+// zone ouverte se met à réclamer un bien que vos zones ne produisent pas du tout, la chaîne qui manque s'installe tout de suite
+// (jusqu'à 3 maillons, par exemple puits de pétrole puis raffinerie).
+function ensureGood(g,tw){if(!tw||!G.par[pIdx(tw.x,tw.y)]||REAL_G.has(g))return;let n=0;
+  while(n<3&&capOfGood(g)<=0){const before=G.inds.length;G.grow=G.grow||{};const k=limitingType(g);if(!k)break;
+    const p0=pIdx(tw.x,tw.y),zones=[p0,p0-1,p0+1,p0-PN,p0+PN].filter(p=>p>=0&&p<PN*PN&&G.par[p]&&Math.abs(p%PN-p0%PN)<=1);let d=null;
+    for(const p of zones){const R=rng((G.seed|0)+G.month*733+p*17+k.length);d=newInd(R,k,(p%PN)*P,((p/PN)|0)*P,ery());if(d)break}
+    if(!d)break;d.grow=1;n++;rebuildIndGrid();activateIndustries(true);TS={};PC.delete(pIdx(d.x,d.y));refreshAcc();
+    toast(`🏭 ${IND[d.type].i} ${d.name} s’installe : ${tw.name} réclame ${CARGO[g].i} ${CARGO[g].n.toLowerCase()}.`,true);if(G.inds.length===before)break}}
 // ====================== EMPLOI ET MIGRATIONS ======================
 // Emplois par industrie : les voyageurs livrés à une gare qui dessert l'industrie sont ses travailleurs.
 const JOBS={forest:30,field:30,garden:25,ranch:25,sheep:25,coal:50,iron:50,oil:40,saw:60,bakery:50,abattoir:60,mill:80,steel:120,toolw:90,refin:100,chem:110,appl:150,kaolin:40,porcel:120,aero:300,flowers:35,perfume:80,spring:30,cannery:90,cutlery:70,champ:60,cognac:60,tapis:80,site:0};
@@ -1601,7 +1620,8 @@ function updVeh(v,dt){
     // option de ligne : attendre un chargement minimum au premier arrêt (2 mois maximum)
     if(v.leg===0&&l.minLoad&&(v.ww||0)<40){const cap=capOf(v);if(cap>0&&load(v)<cap*l.minLoad){v.ww=(v.ww||0)+1;loadAt(v,l,stById(l.stops[0]));v.wait=1;return}}
     v.ww=0;
-    if(!v.bd&&ageOf(v)>lifeOf(v)&&Math.random()<Math.min(.4,(ageOf(v)-lifeOf(v))*.04)){v.bd=1;v.wait=10;floaters.push({x:R.legs[v.leg].pts[0][0],y:R.legs[v.leg].pts[0][1]-.5,txt:'🔧 Panne',t:1.6,c:1});return}
+    if(deadV(v)){v.bd=2;v.wait=5;return} // hors d'usage : reste à quai
+    if(!v.bd&&ageOf(v)>lifeOf(v)&&Math.random()<panneP(v)){v.bd=1;v.wait=10;floaters.push({x:R.legs[v.leg].pts[0][0],y:R.legs[v.leg].pts[0][1]-.5,txt:'🔧 Panne',t:1.6,c:1});return}
     v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg]);{const c=capOf(v);if(c>0){l.fs=(l.fs||0)+load(v)/c;l.fn=(l.fn||0)+1}}if(M.m==='rail'&&speed<=2)snd('whistle',9)}return}
   const lg=legOf(v,R);let k=v.k||0;while(k<lg.segL.length-1&&lg.cum[k+1]<=v.d)k++;v.k=k;
   const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'||M.m==='sea'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
@@ -1776,6 +1796,8 @@ function cycWag(id,i){const v=G.vehs.find(x=>x.id===id);if(!v||!v.wg||v.wg[i]===
 function cycBody(id){const v=G.vehs.find(x=>x.id===id);if(!v||!v.body)return;const cs=clsAvail();v.body=cs[(cs.indexOf(v.body)+1)%cs.length];trimCargo(v);refresh()}
 function newestModel(M,l){const y=ery();return VEH.filter(x=>x.m===M.m&&x.k===M.k&&x.y<=y&&fitsLine(x,l)).sort((a,b)=>b.y-a.y)[0]||M}
 // remplace par le modèle le plus récent du même type, en gardant la place sur la ligne et la composition
+// coût net d'un remplacement (prix du neuf moins la reprise de l'ancien)
+function replCost(v){const M=VM[v.model],N=newestModel(M,lineById(v.line)),wg=v.wg?v.wg.slice(0,N.mw):undefined;return N.p+(wg?wg.length:0)*(N.wp||0)-resale(v)}
 function replaceVeh(id,silent){const v=G.vehs.find(x=>x.id===id);if(!v)return false;const M=VM[v.model],N=newestModel(M,lineById(v.line));
   const wg=v.wg?v.wg.slice(0,N.mw):undefined,cost=N.p+(wg?wg.length:0)*(N.wp||0),back=resale(v);
   if(G.money+back<cost){if(!silent)can(cost-back);return false}
@@ -2434,8 +2456,8 @@ function renderView(keep){DIRTY=1;
     ${OPTS.vfold&&!v.veh?'':vs.map(x=>{const M=VM[x.model],ld=load(x),cap=capOf(x),age=ageOf(x),life=lifeOf(x),N=newestModel(M,l),old=age>life;
       const chips=M.m==='rail'?(M.k==='pass'?`<span>🚃 ${nWag(x)} / ${M.mw} wagons</span>`:(x.wg||[]).map((c,i)=>`<button class="chip" data-a="wcyc" data-id="${x.id}" data-i="${i}" title="${CLS[c].n}">${CLS[c].i}</button>`).join('')):(M.k==='cargo'?`<button class="chip" data-a="bcyc" data-id="${x.id}">${CLS[x.body||'couvert'].i} ${CLS[x.body||'couvert'].n}</button>`:'');
       return`<div class="veh" style="${v.veh===x.id?'background:#33414e;border-radius:8px;padding-left:6px':''}"><div class="i">${vehSVG(M)}<b>${esc(M.n)}</b>
-      <span class="sub">${BLOCK.has(x.id)?'⛔ en attente de voie libre · ':''}${x.bd?'🔧 en panne · ':''}${x.ww?'⏳ attend son chargement · ':''}${ld}/${cap} ${x.cargo.map(b=>CARGO[b.t].i).join('')} · ${fmt(x.py)} cette année</span>
-      <span class="sub" style="display:block;color:${old?'var(--bad)':age>life*.8?'#ffcf7a':'var(--mut)'}">${Math.floor(age)} an(s) / ${life}${old?' · usé : entretien +'+Math.round((oldF(x)-1)*100)+' %, pannes':''}</span>
+      <span class="sub">${BLOCK.has(x.id)?'⛔ en attente de voie libre · ':''}${x.bd===2?'⛔ hors d’usage, à quai · ':x.bd?'🔧 en panne · ':''}${x.ww?'⏳ attend son chargement · ':''}${ld}/${cap} ${x.cargo.map(b=>CARGO[b.t].i).join('')} · ${fmt(x.py)} cette année</span>
+      <span class="sub" style="display:block;color:${old?'var(--bad)':age>life*.8?'#ffcf7a':'var(--mut)'}">${Math.floor(age)} an(s) / ${life}${deadV(x)?' · hors d’usage : remplacez-le ou vendez-le':old?' · usé : entretien +'+Math.round((oldF(x)-1)*100)+' %, risque de panne '+Math.round(panneP(x)*100)+' % par départ':''}</span>
       ${chips?`<div class="wag">${M.m==='rail'?`<button class="btn s sm" data-a="wag" data-id="${x.id}" data-d="-1" ${nWag(x)<=1?'disabled':''}>−</button>`:''}${chips}${M.m==='rail'?`<button class="btn s sm" data-a="wag" data-id="${x.id}" data-d="1" ${nWag(x)>=M.mw?'disabled':''}>+ ${fmtS(M.wp)}</button>`:''}</div>`:''}
       ${old||N!==M?`<div class="wag"><button class="btn s sm" data-a="repl" data-id="${x.id}">🔄 Remplacer${N!==M?' par '+esc(N.n):''}</button></div>`:''}</div>
       <div style="display:flex;flex-direction:column;gap:4px"><button class="btn sm" data-a="dup" data-id="${x.id}">＋ Copier</button><button class="btn s sm" data-a="sell" data-id="${x.id}">Vendre<br><small>${fmtS(resale(x))}</small></button></div></div>`}).join('')||'<p class="sub">Aucun véhicule : la ligne ne transporte rien.</p>'}${OPTS.vfold&&!v.veh&&!vs.length?'<p class="sub">Aucun véhicule : la ligne ne transporte rien.</p>':''}
@@ -3607,7 +3629,7 @@ try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(
 if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},crossOther,vClasses,pIdx,passAttr,locPairs,locDeliver,growInds,deserialize,siteAttr,capOfGood,demOfGood,DF,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},crossOther,vClasses,ensureGood,runOf,lineById,ageOf,lifeOf,pIdx,passAttr,locPairs,locDeliver,growInds,deserialize,siteAttr,capOfGood,demOfGood,DF,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
