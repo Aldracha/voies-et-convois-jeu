@@ -172,6 +172,17 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 
 /* survol à la souris (PC) */
 #tip{position:fixed;display:none;z-index:9;pointer-events:none;background:rgba(19,24,29,.94);color:var(--txt);font-size:12px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis}
+
+/* La Gazette (essai 0.14.0) */
+#gzc{position:fixed;top:calc(128px + env(safe-area-inset-top));left:8px;z-index:5;display:none;background:#efe6cf;border:1px solid #6b5a3a;color:#2b2418;border-radius:16px;padding:5px 11px;font:600 12px Georgia,serif;box-shadow:0 2px 6px #0006;animation:pulse 2s infinite}
+.gz{background:#f1e9d2;color:#2b2418;border-radius:6px;padding:12px 14px;font-family:Georgia,'Times New Roman',serif;box-shadow:inset 0 0 40px #c9b88f}
+.gz .gzt{text-align:center;font:700 26px 'Old English Text MT',Georgia,serif;letter-spacing:.5px;border-bottom:3px double #2b2418;padding-bottom:4px}
+.gz .gzs{display:flex;justify-content:space-between;font-size:11px;font-style:italic;border-bottom:1px solid #2b2418;padding:3px 0;margin-bottom:8px}
+.gz .gzh{font:900 21px Georgia,serif;text-align:center;margin:6px 0;line-height:1.15;text-transform:uppercase}
+.gz .gzl{font-size:15px;text-align:center;margin:0 0 10px;font-style:italic}
+.gz .gzc{border-top:1px solid #8a7a5a;padding-top:6px;margin-top:6px;column-gap:16px}
+.gz .gzc h4{margin:0 0 4px;font:700 12px Georgia,serif;text-transform:uppercase;letter-spacing:.6px}
+.gz .gzc p{margin:3px 0;font-size:13px;line-height:1.35}
 </style>
 </head>
 <body>
@@ -188,6 +199,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 <div id="layers"></div>
 <div id="coach"></div><div id="aibar"></div>
 <button id="ctc"></button>
+<button id="gzc"></button>
 <div id="hint"></div>
 <div id="tip"></div>
 <div id="toast"></div>
@@ -212,7 +224,7 @@ textarea{width:100%;min-height:80px;background:#151b20;color:var(--txt);border:1
 const W=512,H=512,T=16,P=32,PN=16,MONTH_SEC=20,Y0=1850,CATCH=3,POOL_MAX=500,KEY='voiesconvois-essai.v2',OLDKEY='voiesconvois-essai.v1';
 // carte de départ par défaut (vide = monde imaginaire) ; build.py --carte <nom> la remplace
 const DEFAULT_MAP='';
-const VER_TXT='0.13.0 essai'; // remplacé par build.py
+const VER_TXT='0.14.0 essai'; // remplacé par build.py
 // erreurs techniques récentes, jointes au rapport « Signaler un problème » (20 dernières)
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push({t:Date.now(),m:String(e.message||e),src:(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)});if(ERRS.length>20)ERRS.shift()});
@@ -865,7 +877,8 @@ function placeSpecs(p){const M=RM();if(!M)return 0;G.spx=G.spx||{};let n=0;
     G.inds.push(d);for(let j=y;j<y+2;j++)for(let i=x;i<x+2;i++)if(ter[idx(i,j)]!==3)ter[idx(i,j)]=0;n++}
   return n}
 // première découverte d'une spécialité : on raconte sa petite histoire
-function specNews(news){for(const d of news){const e=d.sp&&SPECBY[d.sp];if(!e||!e.fun)continue;G.spSeen=G.spSeen||{};if(G.spSeen[e.id])continue;G.spSeen[e.id]=1;
+let BOOT=0; // partie de fond créée au lancement, derrière l'accueil : pas d'histoires
+function specNews(news){if(BOOT)return;for(const d of news){const e=d.sp&&SPECBY[d.sp];if(!e||!e.fun)continue;G.spSeen=G.spSeen||{};if(G.spSeen[e.id])continue;G.spSeen[e.id]=1;gzLog('ind',`Découverte : ${e.n}.`,2);
   toast(`${indIcon(d)} ${e.n} : ${e.fun}`,true)}}
 // ====================== GRILLES ======================
 // Densité urbaine : maisons (35 hab.) en périphérie, immeubles (150) au centre au-delà de 1 000 hab.,
@@ -1008,7 +1021,7 @@ const bestLvl=m=>{const L=LV(m);let b=1;for(let i=1;i<L.length;i++)if(L[i].y<=er
 const lanesOf=L=>LV(L.mode)[L.lvl||1].lanes||1;
 // usure (0.10 essai) : au-delà de 25 ans (route) ou 30 ans (rail) sans travaux, la vitesse baisse jusqu'à −35 % ; une rénovation remet à neuf
 const LIFE={road:25,rail:30},wearOf=L=>{const a=(G.month-(L.bm??G.month))/12,l=LIFE[L.mode]||25;return Math.max(0,Math.min(.35,(a-l)/20))};
-const limOf=L=>LV(L.mode)[L.lvl||1].v*(1-wearOf(L));
+const limOf=L=>LV(L.mode)[L.lvl||1].v*(1-wearOf(L))*((L.cut||0)>G.month?.2:1); // crue : au pas
 const renoCost=L=>Math.max(100,Math.round(LV(L.mode)[L.lvl||1].c*L.path.length*(L.mode==='road'?WID[widthOf(L)].m:1)*.35/100)*100);
 // capacité avant ralentissement : voie double ≈ 1 train / 8 km (la voie unique et l'évitement ont une limite stricte de trains), route ≈ 1 véhicule / 4 km par voie
 // route élargie (L.w = 2, dès 1850) : deux fois plus de véhicules avant ralentissement, cumulable avec la 2×2
@@ -1318,7 +1331,7 @@ function monthly(){
     const D=IND[d.type];if(D.site)continue; // site touristique : attire des voyageurs, ne produit rien
     const sts=G.stations.filter(s=>served.has(s.id)&&s.ci.includes(d.id));
     let out;
-    if(!D.in){out=sts.length?Math.round(d.rate*prodMul(d)*(evOn('harvest')&&['field','garden','ranch','sheep'].includes(d.type)?1.5:1)):0;if(d.res!==undefined)out=Math.min(out,d.res)}
+    if(!D.in){out=sts.length?Math.round(d.rate*prodMul(d)*harvK(d)*(evOn('harvest')&&['field','garden','ranch','sheep'].includes(d.type)?1.5:1)):0;if(d.res!==undefined)out=Math.min(out,d.res)}
     else{const used=Math.min(400,...D.in.map(t=>Math.floor(d.stock[t]||0)));D.in.forEach(t=>d.stock[t]=(d.stock[t]||0)-used);out=Math.round(used*prodMul(d))}
     d.prod=out;
     // livraison sur place (essai 0.12.6) : une usine de transformation et une ville acheteuse desservies par la même gare,
@@ -1354,6 +1367,7 @@ function monthly(){
     G.fin.lInc=G.fin.inc;G.fin.lExp=G.fin.exp;G.fin.inc=0;G.fin.exp=0;
     for(const v of G.vehs){v.ply=v.py;v.py=0}for(const l of G.lines){l.ply=l.py;l.py=0;l.lhq=l.hq||0;l.hq=0;l.lrot=l.rot||0;l.rot=0}
     for(const m of VEH)if(m.y===y)toast(`🆕 Nouveau véhicule disponible : ${m.n}`);
+    if(G.month>0){gzCities();const g=gzMake(y-1);if(g){toast(`📰 ${g.title} : « ${g.head} » — le journal de ${y-1} est paru`,true);updGzc()}}
     saveCloud();
   }
   // renouvellement automatique des véhicules en fin de vie
@@ -1363,6 +1377,8 @@ function monthly(){
   for(const v of due){const c=replCost(v);if(G.money-c<reserve){held++;continue}if(replaceVeh(v.id,true))ren++}
   if(ren)toast(`🔄 ${ren} véhicule(s) renouvelé(s) automatiquement`);
   staffMonth(); // collaborateurs (essai 0.12.12)
+  floodCheck(); // crues de printemps (essai 0.14.0)
+  gzCities();
   if(held&&G.month%12===0)toast(`🔄 Renouvellement automatique en attente pour ${held} véhicule(s) : trésorerie trop juste (réserve de 2 mois de dépenses).`);
   // faillite
   if(G.money<0&&!G.sb){G.neg=(G.neg||0)+1;
@@ -1469,7 +1485,7 @@ function prospect1(){const g=goalGood();if(!g||GOOD_Y[g]>ery()&&!Object.values(I
     toast(`⛏️ Prospection : ${IND[k].i} ${d.name} ${G.par[p]?'s’installe':'découverte dans une zone à explorer'} — il manquait ce maillon pour l’étape « ${curGoal().n} ».`,true);return true}return false}
 function curGoal(){if(G.goal<GOALS.length)return GOALS[G.goal];if(!G.cg)G.cg=makeGoal(G.goal);const g=G.cg;return{n:g.n,d:g.d,t:g.t,r:g.r,v:()=>gval(g)}}
 function checkGoals(){for(let i=0;i<5;i++){const g=curGoal();if(g.v()<g.t)break;
-  G.goal++;G.cg=null;G.tokens++;earn(g.r);snd('goal',1);setTimeout(prospect,0);toast(`🎯 Étape réussie : ${g.n} ! +1 concession et ${fmt(g.r)}`,true);
+  G.goal++;G.cg=null;G.tokens++;earn(g.r);gzLog('goal',`Étape « ${g.n} » réussie : ${g.d.charAt(0).toLowerCase()+g.d.slice(1)}.`,4);snd('goal',1);setTimeout(prospect,0);toast(`🎯 Étape réussie : ${g.n} ! +1 concession et ${fmt(g.r)}`,true);
   if(!G.techOff&&G.goal*TECH_STEP<=TECH_MAX)toast(`⚙️ Progrès technique : inventions de ${ery()} (+${techAdv()} ans d’avance sur le calendrier)`)}
   ctCheck()}
 // ---------- contrats : livrer une quantité à une ville ou une usine avant une date ----------
@@ -1499,7 +1515,7 @@ function ctFail(c,why){G.ct.active=G.ct.active.filter(x=>x!==c);G.ct.fail++;cons
 function ctAbandon(id){const c=G.ct.active.find(x=>x.id===id);if(c){ctFail(c,'abandonné');refresh()}}
 function ctDeliver(kind,id,t,q){for(const c of G.ct.active)if(c.kind===kind&&c.tid===id&&c.g===t)c.got+=q}
 function ctCheck(){for(const c of G.ct.active.slice()){
-  if(c.got>=c.q){G.ct.active=G.ct.active.filter(x=>x!==c);G.ct.done++;earn(c.rew);if(c.tok)G.tokens++;toast(`📜 Contrat rempli : ${c.name} ! +${fmt(c.rew)}${c.tok?' et 1 concession':''}`,true)}
+  if(c.got>=c.q){G.ct.active=G.ct.active.filter(x=>x!==c);G.ct.done++;earn(c.rew);gzLog('goal',`Contrat rempli : ${c.name}.`,2);if(c.tok)G.tokens++;toast(`📜 Contrat rempli : ${c.name} ! +${fmt(c.rew)}${c.tok?' et 1 concession':''}`,true)}
   else if(G.month>=c.end)ctFail(c,'échoué')}}
 // ---------- événements ----------
 const EVENTS=[
@@ -1545,6 +1561,7 @@ function alerts(){const a=[],served=servedSet();
   for(const tw of G.towns)if(townVis(tw)&&(tw.migOut||0)>=5)a.push({i:'🏚️',t:`${tw.name} se vide vers ${tw.migTo||'une voisine'} (−${fmtN(tw.migOut)}/mois)`,a:'otown',id:tw.id});
   for(const tw of G.towns)if(townVis(tw)&&tw.pop>1000)for(const n of townNeeds(tw))if((tw.sat[n]||0)<.2&&G.inds.some(d=>d.on&&vis(d.x,d.y)&&IND[d.type].out===n)){a.push({i:'🏘️',t:`${tw.name} manque de ${CARGO[n].i} ${CARGO[n].n.toLowerCase()}`,a:'otown',id:tw.id});break}
   {const served2=servedSet();for(const s of G.stations){if(!served2.has(s.id))continue;for(const {g,d,tws} of locPairs(s))if(!s.loc||s.loc[g]===undefined)a.push({i:'🏪',t:`${s.name} : ${d.name} peut livrer ${tws[0].name} sur place (${CARGO[g].i})`,a:'ost',id:s.id})}}
+  for(const L of G.links)if((L.cut||0)>G.month)a.push({i:'🌊',t:`${L.mode==='rail'?'Voie':'Route'} inondée jusqu’en ${MONTHS[L.cut%12].toLowerCase()} (véhicules au pas)`,a:'',id:''});
   for(const c of G.ct.active)if(c.end-G.month<=6&&c.got<c.q)a.push({i:'📜',t:`Contrat ${c.name} : ${c.end-G.month} mois restants (${c.got}/${c.q})`,a:'goals'});
   return a}
 // ====================== DES INDUSTRIES QUI SUIVENT LA CROISSANCE DES VILLES (essai 0.12.6) ======================
@@ -1593,7 +1610,7 @@ function growInds(maxN,silent){G.grow=G.grow||{};const out=[];
       const R=rng((G.seed|0)+G.month*977+p*13+k.length);const d=newInd(R,k,(p%PN)*P,((p/PN)|0)*P,ery());
       if(d){d.grow=1;G.grow[g]=G.month;out.push([d,g,tw]);break}}}
   if(out.length){rebuildIndGrid();activateIndustries(true);TS={};for(const [d] of out)PC.delete(pIdx(d.x,d.y));refreshAcc();
-    if(!silent)for(const [d,g,tw] of out)toast(`🏭 ${IND[d.type].i} ${d.name} s’installe : ${tw.name} réclame plus de ${CARGO[g].n.toLowerCase()} que la région ne peut en produire.`,true)}
+    if(!silent)for(const [d,g,tw] of out){gzLog('ind',`${d.name} s’installe près de ${tw.name}.`,1);toast(`🏭 ${IND[d.type].i} ${d.name} s’installe : ${tw.name} réclame plus de ${CARGO[g].n.toLowerCase()} que la région ne peut en produire.`,true)}}
   return out}
 // 0.12.9 (retour de Kort : « des villes réclament du carburant avant que les puits n'apparaissent ») : quand une ville d'une
 // zone ouverte se met à réclamer un bien que vos zones ne produisent pas du tout, la chaîne qui manque s'installe tout de suite
@@ -1668,7 +1685,7 @@ function updVeh(v,dt){
     if(!v.bd&&ageOf(v)>lifeOf(v)&&Math.random()<panneP(v)){v.bd=1;v.wait=10;floaters.push({x:R.legs[v.leg].pts[0][0],y:R.legs[v.leg].pts[0][1]-.5,txt:'🔧 Panne',t:1.6,c:1});return}
     v.bd=0;v.st='run';v.d=0;v.k=0;setLg(v,R.legs[v.leg]);{const c=capOf(v);if(c>0){l.fs=(l.fs||0)+load(v)/c;l.fn=(l.fn||0)+1}}if(M.m==='rail'&&speed<=2)snd('whistle',9)}return}
   const lg=legOf(v,R);let k=v.k||0;while(k<lg.segL.length-1&&lg.cum[k+1]<=v.d)k++;v.k=k;
-  const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M):M.s,cf=L&&L.mode==='road'||M.m==='sea'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
+  const lid=lg.segL[k],L=LM.get(lid),lim=L?limOf(L)*slopeMul(L,M)*winterK(L):M.s,cf=L&&L.mode==='road'||M.m==='sea'?(v._ck?CELLF.get(v._ck)??1:1):(CONG.get(lid)??1);
   v.d+=spdAt(M,effS(Math.min(M.s,lim))/12,v.d,lg.len)*cf*(M.m==='road'?(evOn('winter')?.7:1):(evOn('strike')?.5:1))*dt;
   if(v.d>=lg.len){v.leg=(v.leg+1)%R.legs.length;v.d=0;v.k=0;v.st='load';setLg(v,null);const st=stById(lg.to);if(st){if(quaiTake(st))arrive(v,l,st);else{v.qw=st.id;v.wait=.3}}}
 }
@@ -1813,7 +1830,7 @@ function createLine(){
     for(const v of G.vehs)if(v.line===l.id){v.leg=0;v.d=0;v.k=0;v.st='load';v.wait=1}
     draft=null;setMode('view');openView({k:'line',id:l.id});toast('🚏 '+l.name+' modifiée');return}}
   const l={id:G.nid++,name:'Ligne '+(G.lines.length+1),color:LCOL[G.lines.length%LCOL.length],mode:draft.mode,stops:draft.stops.slice(),py:0,ply:0,minLoad:0,auto:G.autoDef?1:0,born:G.month};
-  G.lines.push(l);recomputeLine(l);refreshAcc();draft=null;setMode('view');openView({k:'line',id:l.id});
+  G.lines.push(l);recomputeLine(l);refreshAcc();gzLine(l);draft=null;setMode('view');openView({k:'line',id:l.id});
   toast('🚏 '+l.name+' créée — achetez-lui des véhicules');
 }
 let lastCls='couvert';
@@ -2038,14 +2055,14 @@ function cargoPiece(p,len,h,c,t,front){const fill=t?CARGO[t].c:CLS[c]?.c||'#6b6b
 function drawVeh(v){if(v.qw)return;const R=vehR(v);if(!R||!R.legs.length)return;const l=lineById(v.line),M=VM[v.model],col=l?l.color:'#fff';
   const leg=v.leg%R.legs.length,head=v.st==='run'?v.d:0;
   if(M.m==='rail'){
-    piece(samplePos(R,leg,head-.36),11.5,5.6,M.col,col);
+    {const hp=samplePos(R,leg,head-.36);piece(hp,11.5,5.6,M.col,col);if(v.st==='run')vehAmb(v,M,hp)}
     // remplit les wagons de chaque classe dans l'ordre avec le chargement correspondant
     const rem={};for(const b of v.cargo){const c=clsOf(b.t);(rem[c]=rem[c]||[]).push([b.t,b.q])}
     (v.wg||[]).forEach((c,i)=>{const p=samplePos(R,leg,head-.72-.1-i*.64-.28);
       if(c==='pass'){piece(p,9,5.2,col,null,'#ffffffcc');return}
       let t=null,q=rem[c];if(q&&q.length){t=q[0][0];let need=wcM(M);while(q.length&&need>0){const take=Math.min(need,q[0][1]);q[0][1]-=take;need-=take;if(q[0][1]<=0)q.shift()}}
       cargoPiece(p,9,5.2,c,t)});
-  }else if(M.m==='sea'){const p=samplePos(R,leg,head-.4),big=M.cap>=150;ctx.save();ctx.translate(p.x*T,p.y*T);ctx.rotate(p.a);
+  }else if(M.m==='sea'){const p=samplePos(R,leg,head-.4),big=M.cap>=150;if(v.st==='run')vehAmb(v,M,p);ctx.save();ctx.translate(p.x*T,p.y*T);ctx.rotate(p.a);
     ctx.fillStyle='#ffffff55';ctx.beginPath();ctx.ellipse(-8,0,6,2.2,0,0,7);ctx.fill();
     const L=big?16:12,Hh=big?6:5;ctx.fillStyle='#0006';ctx.beginPath();ctx.moveTo(-L/2+1,-Hh/2+1.5);ctx.lineTo(L/2-2,-Hh/2+1.5);ctx.lineTo(L/2+2,1.5);ctx.lineTo(L/2-2,Hh/2+1.5);ctx.lineTo(-L/2+1,Hh/2+1.5);ctx.fill();
     ctx.fillStyle=M.k==='pass'?'#f4f1ea':'#3a3a3a';ctx.beginPath();ctx.moveTo(-L/2,-Hh/2);ctx.lineTo(L/2-3,-Hh/2);ctx.lineTo(L/2+1,0);ctx.lineTo(L/2-3,Hh/2);ctx.lineTo(-L/2,Hh/2);ctx.fill();
@@ -2053,16 +2070,16 @@ function drawVeh(v){if(v.qw)return;const R=vehR(v);if(!R||!R.legs.length)return;
     if(M.k==='cargo'&&v.cargo[0]){ctx.fillStyle=CARGO[v.cargo[0].t].c;ctx.fillRect(-L/2+2,-Hh/2+1.5,L-8,Hh-3)}
     if(M.y<1930){ctx.fillStyle='#222';ctx.fillRect(-1,-1.2,2.4,2.4)}ctx.restore()}
   else if(M.m==='air'){const p=samplePos(R,leg,head),lg=R.legs[leg],f=v.st==='run'&&lg.len>0?Math.min(1,Math.min(head,lg.len-head)/3):0,hgt=f*10;
-    ctx.save();ctx.translate(p.x*T,p.y*T);ctx.rotate(p.a);ctx.fillStyle='#0004';ctx.beginPath();ctx.ellipse(hgt*.3,hgt*.6,6,2,0,0,7);ctx.fill();ctx.translate(0,-hgt);
+    if(v.st==='run')vehAmb(v,M,p);ctx.save();ctx.translate(p.x*T,p.y*T);ctx.rotate(p.a);ctx.fillStyle='#0004';ctx.beginPath();ctx.ellipse(hgt*.3,hgt*.6,6,2,0,0,7);ctx.fill();ctx.translate(0,-hgt);
     const s=M.cap>=80?1.4:1;ctx.scale(s,s);ctx.fillStyle='#f4f6f8';ctx.fillRect(-7,-1.4,14,2.8);ctx.fillRect(-1.5,-7,3.4,14);ctx.fillRect(-7,-3,2.2,6);ctx.fillStyle=col;ctx.fillRect(-7,-.6,14,1.2);ctx.restore()}
   else{
-    const p=samplePos(R,leg,head-.25);
+    const p=samplePos(R,leg,head-.25);if(v.st==='run')vehAmb(v,M,p);
     if(M.k==='pass')piece(p,9,4.6,col,'#1b1b1b','#ffffffcc');
     else cargoPiece(p,8.5,4.6,v.body||'couvert',v.cargo[0]?.t,col);
   }
   if(v.bd){ctx.font='9px system-ui';const hp=samplePos(R,leg,head);ctx.fillText('🔧',hp.x*T,hp.y*T-8)}
 }
-function draw(){
+function draw(){const now=performance.now(),nk=nightK(now);litReset();
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#10171e';ctx.fillRect(0,0,vw,vh);
   const z=cam.z,ox=vw/2-cam.x*z,oy=vh/2-cam.y*z;
   ctx.setTransform(dpr*z,0,0,dpr*z,dpr*ox,dpr*oy);
@@ -2071,6 +2088,7 @@ function draw(){
   pcMax=Math.max(40,Math.ceil((vx1-vx0+1)*(vy1-vy0+1)*1.5));
   for(let py=vy0;py<=vy1;py++)for(let px=vx0;px<=vx1;px++){const p=py*PN+px;if(!G.par[p]&&!parcelAdj(p))continue;const c=parcelCanvas(p);
     if(c)ctx.drawImage(c,px*P*T,py*P*T);else{pcMiss=1;ctx.fillStyle='#5f8a45';ctx.fillRect(px*P*T,py*P*T,P*T,P*T)}}
+  drawSeasonGround(vx0,vx1,vy0,vy1);
   if(pcMiss)DIRTY=1; // des zones restent à dessiner : on redessine à l'image suivante même à l'arrêt (économie de batterie)
   const stT=new Set(G.stations.map(s=>idx(s.x,s.y)));
   const yy=ery();
@@ -2078,7 +2096,7 @@ function draw(){
     // on remplit du centre vers l'extérieur jusqu'à loger toute la population ; les cases occupées (voies, gares) sont sautées
     const sc=RM()?Math.max(1,RM().km/100):1,pe=tw.pop/(sc*sc);
     for(let i=0;i<sp.length&&cap<pe;i++){const s=sp[i],si=idx(s.x,s.y);if(roadN[si]||railN[si]||stT.has(si)||indGrid[si])continue;
-      const b=bType(k,pe,yy);cap+=BCAP[b];drawBuilding(b,s.x*T,s.y*T,s.c,k===0&&tw.pop>800);k++}}
+      const b=bType(k,pe,yy);cap+=BCAP[b];drawBuilding(b,s.x*T,s.y*T,s.c,k===0&&tw.pop>800);if(nk>0)LIT.push(s.x,s.y,((s.x*31+s.y*17)%97)/97);k++}}
   ctx.textAlign='center';ctx.textBaseline='middle';
   for(const d of G.inds){if(!d.on)continue;const D=IND[d.type],px=d.x*T,py=d.y*T;
     ctx.fillStyle='#0005';ctx.fillRect(px+2,py+3,2*T,2*T);ctx.fillStyle=D.c;ctx.fillRect(px+1,py+1,2*T-2,2*T-2);
@@ -2087,7 +2105,7 @@ function draw(){
   if(stPrev){const r=stPrev.r;ctx.fillStyle='#f2b33d33';ctx.fillRect((stPrev.x-r)*T,(stPrev.y-r)*T,(2*r+1)*T,(2*r+1)*T);ctx.strokeStyle='#f2b33d';ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.strokeRect((stPrev.x-r)*T,(stPrev.y-r)*T,(2*r+1)*T,(2*r+1)*T);ctx.setLineDash([])}
   ctx.lineCap='round';ctx.lineJoin='round';
   const byLvl=(a,b)=>(a.lvl||1)-(b.lvl||1);
-  drawRoads();drawRails();drawRoadOverRail();
+  drawRoads();drawRails();drawRoadOverRail();drawFloods();
   ctx.setLineDash([]);
   // circulation : tronçons ralentis en orange / rouge
   for(const L of G.links){if(L.mode==='road')continue;const f=CONG.get(L.id)??1;if(f<.9)polyline(L.path,13,f<.6?'rgba(230,60,40,.45)':'rgba(245,160,40,.4)')}
@@ -2112,6 +2130,7 @@ function draw(){
   if(LAYS.length)drawLayerWorld();
   drawRivals();
   for(const v of G.vehs)drawVeh(v);
+  drawPuffs(now);drawNight(now,vx0,vx1,vy0,vy1);
   for(const [id,n] of QW){const s=stById(id);if(!s||!n)continue;const x=(s.x+1)*T,y=s.y*T-2;ctx.fillStyle='#e6503c';ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.fillText('+'+n,x,y+3)}
   for(let qy=vy0;qy<=vy1;qy++)for(let qx=vx0;qx<=vx1;qx++){const p=qy*PN+qx;if(G.par[p]||!parcelAdj(p))continue;
     ctx.fillStyle='rgba(11,18,24,.72)';ctx.fillRect(qx*P*T,qy*P*T,P*T,P*T)}
@@ -2130,6 +2149,7 @@ function draw(){
     const txt=`${tw.name} · ${fmtN(tw.pop)}`,w=ctx.measureText(txt).width+12;if(taken.some(r=>Math.abs(r[0]-X)<(r[2]+w)/2&&Math.abs(r[1]-Y)<21))continue;
     taken.push([X,Y,w]);label(txt,X,Y,'#141a1fdd','#fff')}
   if(LAYS.includes('needs'))drawNeedsLayer(sx,sy);
+  drawFireworks(now,sx,sy);drawWeather(now);
   // petites icônes des ouvrages d'art
   if(z>=.8){ctx.font='13px system-ui';for(const L of G.links){const s=structsOf(L.path,L.mode,egOf(L)),ov=(L.ov||[]).map(([x,y])=>{const k=L.path.findIndex(q=>q[0]===x&&q[1]===y);return[k,k]}).filter(r=>r[0]>=0);for(const [list,ic] of[[s.br,'🌉'],[s.tu,'🚇'],[s.vi,'🌁'],[ov,'🌉']])for(const [a,b] of list){const q=L.path[(a+b)>>1],X=sx(q[0]+.5),Y=sy(q[1]+.5)-14;
     if(X<-20||X>vw+20||Y<-20||Y>vh+20)continue;ctx.fillStyle='#141a1fcc';ctx.beginPath();ctx.arc(X,Y,10,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(ic,X,Y+1)}}}
@@ -2187,6 +2207,104 @@ function drawNeedsLayer(sx,sy){ctx.font='12px system-ui';
     const w=parts.length*30+8;ctx.fillStyle='#141a1fe0';ctx.beginPath();ctx.roundRect?ctx.roundRect(X-w/2,Y-11,w,22,11):ctx.rect(X-w/2,Y-11,w,22);ctx.fill();
     parts.forEach(([ic,s],i)=>{const x=X-w/2+8+i*30;ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(ic,x,Y+1);
       ctx.fillStyle=s<0?'#7d8a96':s>=.9?'#46c86e':s>=.5?'#ebd23c':'#e6503c';ctx.beginPath();ctx.arc(x+21,Y+1,4,0,7);ctx.fill()});ctx.textAlign='center'}}
+// ====================== AMBIANCE : JOUR ET NUIT, SAISONS, FUMÉE (essai 0.14.0) ======================
+// Purement visuel (options « Jour et nuit » et « Saisons ») ; les effets des saisons sur le jeu sont dans saisonJeu().
+// Le cycle du jour suit le temps réel (2 minutes : 80 s de jour, aube et crépuscule, 25 s de nuit) pour ne pas clignoter
+// en vitesse ×8 ; les saisons suivent le calendrier du jeu.
+const DAY_S=120;
+const seasonOf=m=>[0,0,1,1,1,2,2,2,3,3,3,0][((m%12)+12)%12]; // 0 hiver, 1 printemps, 2 été, 3 automne
+const SEASON_I=['❄️','🌱','☀️','🍂'],SEASON_N=['hiver','printemps','été','automne'];
+// obscurité de 0 (plein jour) à 1 (nuit noire)
+let NIGHT_FORCE=null; // tests et carte postale
+function nightK(now){if(NIGHT_FORCE!==null)return NIGHT_FORCE;if(!OPTS.nuit||!G)return 0;const t=((now/1000)%DAY_S)/DAY_S; // 0..1
+  // jour 0..0.62, crépuscule 0.62..0.72, nuit 0.72..0.92, aube 0.92..1
+  if(t<.62)return 0;if(t<.72)return(t-.62)/.1;if(t<.92)return 1;return 1-(t-.92)/.08}
+// limite des neiges selon le mois (mètres) ; hiver rigoureux : neige jusqu'en plaine
+function snowLine(){const m=G.month%12,base=[350,450,800,1300,1900,2600,3200,3200,2600,1800,1000,500][m];return evOn('winter')?Math.min(base,0):base}
+const SNOW=new Map();
+function snowCanvas(p,thr){const k=p+':'+thr;let c=SNOW.get(k);if(c!==undefined)return c;if(!ALT){SNOW.set(k,null);return null}
+  const x0=(p%PN)*P,y0=((p/PN)|0)*P;let any=0;c=document.createElement('canvas');c.width=c.height=P*T;const g=c.getContext('2d');
+  for(let j=0;j<P;j++)for(let i=0;i<P;i++){const id=idx(x0+i,y0+j);if(ter[id]===3)continue;const a=ALT[id];if(a<=thr)continue;
+    const f=Math.min(1,(a-thr)/300),jit=(((x0+i)*73856093^(y0+j)*19349663)&15)/15*.1;g.fillStyle=`rgba(246,248,252,${(.22+.42*f+jit).toFixed(2)})`;g.fillRect(i*T,j*T,T,T);any=1}
+  if(!any)c=null;SNOW.set(k,c);if(SNOW.size>160)SNOW.delete(SNOW.keys().next().value);return c}
+// voile de saison sur le terrain (après les zones, avant les routes et les villes)
+function drawSeasonGround(vx0,vx1,vy0,vy1){if(!OPTS.saisons)return;const s=seasonOf(G.month),thr=snowLine();
+  const x0=vx0*P*T,y0=vy0*P*T,w=(vx1-vx0+1)*P*T,h=(vy1-vy0+1)*P*T;
+  if(s===0){ctx.fillStyle='rgba(220,230,245,.24)';ctx.fillRect(x0,y0,w,h)}
+  else if(s===3){ctx.fillStyle='rgba(205,120,35,.11)';ctx.fillRect(x0,y0,w,h)}
+  else if(s===1){ctx.fillStyle='rgba(150,220,90,.05)';ctx.fillRect(x0,y0,w,h)}
+  else{ctx.fillStyle='rgba(235,205,110,.06)';ctx.fillRect(x0,y0,w,h)}
+  if(thr<3000)for(let py=vy0;py<=vy1;py++)for(let px=vx0;px<=vx1;px++){const p=py*PN+px;if(!G.par[p]&&!parcelAdj(p))continue;const c=snowCanvas(p,thr);if(c)ctx.drawImage(c,px*P*T,py*P*T)}}
+// ---------- lumières de la nuit ----------
+let LIT=[],VLIT=[];
+function litReset(){LIT.length=0;VLIT.length=0}
+function drawNight(now,vx0,vx1,vy0,vy1){const k=nightK(now);if(k<=0)return;
+  const x0=vx0*P*T,y0=vy0*P*T,w=(vx1-vx0+1)*P*T,h=(vy1-vy0+1)*P*T;
+  ctx.fillStyle=`rgba(8,16,42,${(.58*k).toFixed(3)})`;ctx.fillRect(x0,y0,w,h);
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  // fenêtres allumées : une maison sur deux environ, qui scintille doucement
+  const tw=now/1000;for(let i=0;i<LIT.length;i+=3){const x=LIT[i],y=LIT[i+1],s=LIT[i+2];const fl=.75+.25*Math.sin(tw*1.7+s*13.1);if(((s*997)|0)%3===0)continue;
+    ctx.fillStyle=`rgba(255,200,95,${(.85*k*fl).toFixed(3)})`;ctx.fillRect(x*T+4,y*T+6,3,3);if(((s*61)|0)%2)ctx.fillRect(x*T+9,y*T+6,3,3)}
+  // halo des villes
+  for(const t of G.towns){if(!townVis(t))continue;const r=(townR(t)+2)*T;const g=ctx.createRadialGradient(t.x*T+T/2,t.y*T+T/2,0,t.x*T+T/2,t.y*T+T/2,r);
+    g.addColorStop(0,`rgba(255,170,70,${(.22*k).toFixed(3)})`);g.addColorStop(1,'rgba(255,170,70,0)');ctx.fillStyle=g;ctx.fillRect(t.x*T+T/2-r,t.y*T+T/2-r,2*r,2*r)}
+  // réverbères des gares
+  for(const s of G.stations){const g=ctx.createRadialGradient(s.x*T+T/2,s.y*T+T/2,0,s.x*T+T/2,s.y*T+T/2,T*1.6);g.addColorStop(0,`rgba(255,230,150,${(.5*k).toFixed(3)})`);g.addColorStop(1,'rgba(255,230,150,0)');ctx.fillStyle=g;ctx.fillRect(s.x*T-T,s.y*T-T,T*3,T*3)}
+  // phares des véhicules
+  for(let i=0;i<VLIT.length;i+=3){const x=VLIT[i],y=VLIT[i+1],a=VLIT[i+2];const hx=x*T+Math.cos(a)*7,hy=y*T+Math.sin(a)*7;
+    const g=ctx.createRadialGradient(hx,hy,0,hx,hy,9);g.addColorStop(0,`rgba(255,245,200,${(.7*k).toFixed(3)})`);g.addColorStop(1,'rgba(255,245,200,0)');ctx.fillStyle=g;ctx.fillRect(hx-9,hy-9,18,18)}
+  ctx.restore()}
+// ---------- fumée des locomotives et des vapeurs ----------
+const PUFF=[];let puffT=0;
+const steamy=M=>(M.m==='rail'&&!M.elec&&M.y<1950)||(M.m==='sea'&&M.y<1930&&M.id!=='gab');
+function puffAt(x,y,big){if(PUFF.length>500)PUFF.shift();PUFF.push({x:x*T+(Math.random()-.5)*2,y:y*T+(Math.random()-.5)*2,t:performance.now(),r:big?3.2:2.4,dx:(Math.random()-.3)*4,dy:-3-Math.random()*3})}
+function drawPuffs(now){if(!OPTS.fumee||!PUFF.length)return;let n=0;const night=nightK(now);
+  for(const p of PUFF){const a=(now-p.t)/1000;if(a>2.6)continue;PUFF[n++]=p;const f=a/2.6,r=p.r+a*5;
+    const c=Math.round(235-60*night);ctx.fillStyle=`rgba(${c},${c},${c+5},${(.55*(1-f)).toFixed(3)})`;ctx.beginPath();ctx.arc(p.x+p.dx*a,p.y+p.dy*a,r,0,7);ctx.fill()}
+  PUFF.length=n}
+// appelé par drawVeh pour chaque véhicule en route : position de tête et angle
+function vehAmb(v,M,p){VLIT.push(p.x,p.y,p.a);if(OPTS.fumee&&speed>0&&v.st==='run'&&steamy(M)&&Math.random()<.22*Math.min(2,speed))puffAt(p.x,p.y,M.m==='sea'||M.y>=1895)}
+// ---------- effets des saisons sur le jeu (toujours actifs, même si les couleurs sont désactivées) ----------
+// Récoltes : la production annuelle ne change pas (moyenne ≈ 1), mais elle se concentre à la belle saison.
+const HARV={field:[.6,.6,.6,.7,.8,1,1.8,1.8,1.4,1,.7,.6],vine:[.6,.6,.6,.6,.7,.8,.9,1.2,2.6,2,.8,.6],garden:[.6,.6,.8,1,1.2,1.4,1.4,1.4,1.2,1,.8,.6],flowers:[.4,.4,.8,1.4,1.8,1.6,1.4,1.2,1,.6,.4,.4]};
+const harvK=d=>{const H=HARV[d.type];return H?H[G.month%12]:1};
+const HARV_T={field:'moisson en juillet-août',vine:'vendanges en septembre-octobre',garden:'de mars à octobre',flowers:'cueillette au printemps'};
+// Hiver (décembre à février) : chemins de terre ×0,8 ; routes au-dessus de 900 m ×0,75 (×0,9 à partir de la nationale, déneigée)
+function linkAlt(L){if(L._amax===undefined){let m=0;if(ALT)for(const [x,y] of L.path)m=Math.max(m,ALT[idx(x,y)]||0);L._amax=Math.round(m)}return L._amax}
+function winterK(L){if(!L||L.mode!=='road'||seasonOf(G.month)!==0)return 1;let k=(L.lvl||1)<=1?.8:1;if(linkAlt(L)>900)k*=(L.lvl||1)>=4?.9:.75;return k}
+// ---------- crues de printemps (essai 0.14.0) ----------
+// En mars, une année sur trois environ (selon la difficulté), un tronçon bas qui longe l'eau est inondé 1 à 2 mois :
+// les véhicules y roulent au pas (×0,2, voir limOf) et les itinéraires le contournent s'ils le peuvent. Les tronçons
+// en viaduc ou en tunnel sont épargnés.
+function floodRoll(){if(!G||!G.links.length)return null;const pr={facile:.2,normal:.35,difficile:.5,magnat:.6}[G.diff]??.35;if(Math.random()>pr)return null;
+  const cands=[];for(const L of G.links){if((L.cut||0)>G.month||L.path.length<4)continue;const S=structsOf(L.path,L.mode,egOf(L));if(S.vi.length||S.tu.length)continue;
+    let n=0;for(const [x,y] of L.path){for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<W&&Y<H&&ter[idx(X,Y)]===3){n++;break}}}
+    if(n/L.path.length>=.3)cands.push(L)}
+  if(!cands.length)return null;const L=cands[Math.floor(Math.random()*cands.length)];L.cut=G.month+1+Math.floor(Math.random()*2);
+  const near=G.towns.filter(townVis).sort((a,b)=>Math.hypot(a.x-L.path[0][0],a.y-L.path[0][1])-Math.hypot(b.x-L.path[0][0],b.y-L.path[0][1]))[0];
+  const where=near?` près de ${near.name}`:'';recomputeAll();
+  toast(`🌊 Crue de printemps${where} : une ${L.mode==='rail'?'voie':'route'} est sous l’eau jusqu’en ${MONTHS[L.cut%12].toLowerCase()} ; les véhicules y roulent au pas.`,true);
+  gzLog('flood',`Crue de printemps${where} : ${L.mode==='rail'?'la voie ferrée':'la route'} est restée sous l’eau ${L.cut-G.month} mois.`,3);return L}
+function floodCheck(){if(G.month%12===2)floodRoll();for(const L of G.links)if(L.cut&&L.cut<=G.month){delete L.cut;recomputeAll()}}
+function drawFloods(){for(const L of G.links)if((L.cut||0)>G.month){polyline(L.path,L.mode==='rail'?16:roadW(L)+9,'rgba(70,140,220,.55)');polyline(L.path,3,'rgba(220,240,255,.6)',[2,5])}}
+// ---------- flocons en hiver, feux d'artifice du 14 Juillet (essai 0.14.0) ----------
+// Flocons : en décembre-février, sur l'écran (quelques dizaines, légers). Feux d'artifice : en juillet, la nuit,
+// au-dessus des plus grandes villes visibles (fête nationale depuis 1880).
+const FLAKES=[];
+function drawWeather(now){if(!OPTS.saisons||!G)return;const s=seasonOf(G.month);
+  if(s===0){if(FLAKES.length<70)for(let i=0;i<3;i++)FLAKES.push({x:Math.random()*vw,y:-10-Math.random()*vh,v:12+Math.random()*22,r:.8+Math.random()*1.6,ph:Math.random()*6});
+    ctx.fillStyle='rgba(255,255,255,.8)';const t=now/1000;
+    for(const f of FLAKES){const y=((f.y+t*f.v)%(vh+20))-10,x=f.x+Math.sin(t*.8+f.ph)*8;ctx.beginPath();ctx.arc(x,y,f.r,0,7);ctx.fill()}}
+  else FLAKES.length=0}
+const FW=[];let fwT=0;
+function drawFireworks(now,sx,sy){if(!G||G.month%12!==6||year()<1880||nightK(now)<.6){FW.length=0;return}
+  const towns=G.towns.filter(townVis).sort((a,b)=>b.pop-a.pop).slice(0,3);if(!towns.length)return;
+  if(now-fwT>650&&FW.length<12){fwT=now;const t=towns[Math.floor(Math.random()*towns.length)],h=[0,40,50,200,280,330][Math.floor(Math.random()*6)];
+    FW.push({x:sx(t.x+.5)+(Math.random()-.5)*60,y:sy(t.y)-40-Math.random()*50,t:now,h,n:18+Math.floor(Math.random()*10)})}
+  ctx.save();ctx.globalCompositeOperation='lighter';let n=0;
+  for(const f of FW){const a=(now-f.t)/1000;if(a>1.8)continue;FW[n++]=f;const r=a*38,al=Math.max(0,1-a/1.8);
+    for(let i=0;i<f.n;i++){const an=i/f.n*Math.PI*2,x=f.x+Math.cos(an)*r,y=f.y+Math.sin(an)*r+a*a*10;ctx.fillStyle=`hsla(${f.h},95%,65%,${al.toFixed(2)})`;ctx.fillRect(x-1.2,y-1.2,2.4,2.4)}}
+  FW.length=n;ctx.restore()}
 // ====================== ENTRÉES ======================
 const ptrs=new Map();let moved=false,pinch=null;
 const s2w=(x,y)=>({x:(x-vw/2)/cam.z+cam.x,y:(y-vh/2)/cam.z+cam.y});
@@ -2464,7 +2582,7 @@ function renderView(keep){DIRTY=1;
       <p class="sub">Une gare qui dessert ce site attire des visiteurs venus de vos autres gares de voyageurs (payés à l’arrivée, selon la distance). Les congés payés de 1936 doublent l’affluence, le tourisme de masse des années 1960 l’augmente encore de moitié.</p>
       <p class="${isS?'sub':'warn'}">${isS?'✅ Desservi.':'⚠️ Non desservi : placez une gare à moins de 3 cases et reliez-la par une ligne de voyageurs.'}</p>`}
     else h=`<div class="sh-h"><h3>${indIcon(d)} ${esc(d.name)}</h3><button class="x" data-a="close">✕</button></div>
-    ${E&&E.fun?`<p class="sub">📜 ${esc(E.fun)}</p>`:''}${D.real?`<p class="sub">⭐ Spécialité régionale (cartes réelles)</p>`:''}
+    ${E&&E.fun?`<p class="sub">📜 ${esc(E.fun)}</p>`:''}${D.real?`<p class="sub">⭐ Spécialité régionale (cartes réelles)</p>`:''}${HARV[d.type]?`<p class="sub">${SEASON_I[seasonOf(G.month)]} Production saisonnière : ${HARV_T[d.type]} (ce mois-ci ×${harvK(d).toString().replace('.',',')} ; la même quantité sur l’année).</p>`:''}
     ${D.in?`<div class="sec">Consomme</div>${D.in.map(t=>`<div class="row"><span>${ci(t)}</span><span class="r">stock ${Math.floor(d.stock[t]||0)}</span></div>`).join('')}`:''}
     <div class="sec">Produit</div><div class="row"><span>${ci(D.out)}</span><span class="r">${d.prod} / mois</span></div>
     ${CARGO[D.out].per?`<p class="sub">🥀 Périssable : pleine valeur s’il est livré en moins de ${String(CARGO[D.out].per).replace('.',',')} mois (temps d’attente au quai compris), puis elle baisse jusqu’à 25 % : visez des trajets courts ou des véhicules rapides.</p>`:''}
@@ -2638,6 +2756,8 @@ function renderView(keep){DIRTY=1;
     h=`<div class="sh-h"><h3>☰ Voies et Convois</h3><button class="x" data-a="close">✕</button></div>
     <div class="btns"><button class="btn" data-a="help">Comment jouer</button><button class="btn s" data-a="prod">📖 Production</button></div>
     <div class="btns"><button class="btn s" data-a="fin">💰 Finances</button><button class="btn s" data-a="chron">📰 Chronique</button></div>
+    <div class="btns"><button class="btn s" data-a="gz">🗞️ La Gazette${G.gz&&G.gz.length?' ('+G.gz.length+')':''}</button><button class="btn s" data-a="photo">📸 Carte postale</button></div>
+    <div class="btns"><button class="btn s" data-a="muse">🏛️ Musée des véhicules</button></div>
     <div class="row"><span>⚙️ Progrès technique accéléré<br><span class="sub">Chaque étape réussie avance de ${TECH_STEP} ans les inventions, industries et besoins (${TECH_MAX} ans au plus). Le calendrier ne saute jamais. Actuellement : ${techAdv()?'+'+techAdv()+' ans':'aucune avance'}.</span></span><button class="btn sm ${G.techOff?'s':''}" data-a="tech">${G.techOff?'Désactivé':'Activé'}</button></div>
     <div class="row"><span>🔊 Sons<br><span class="sub">Petits sons discrets : livraison payée, construction, achat, étape, alerte.</span></span><button class="btn s sm" data-a="sndt">${OPTS.snd?'Activés':'Coupés'}</button></div>
     <div class="btns"><button class="btn s" data-a="save">💾 Sauvegarder</button><button class="btn s" data-a="export">Exporter</button><button class="btn s" data-a="import">Importer</button></div>
@@ -2667,6 +2787,9 @@ function renderView(keep){DIRTY=1;
     <p>🔧 Les véhicules <b>vieillissent</b> : au-delà de leur durée de vie, ils coûtent plus cher et tombent en panne. Remplacez-les ou activez le renouvellement automatique.</p>
     <p>🗺️ La carte s’agrandit sans fin : chaque <b>étape 🎯</b> réussie (et certains <b>contrats 📜</b>) donne une concession pour explorer une zone voisine. Plus on s’éloigne, plus on trouve les industries des époques avancées.</p>
     <p>👷 Les industries ont besoin de <b>travailleurs</b> : amenez des voyageurs à leur gare pour augmenter leur production. Les villes <b>attractives</b> (besoins satisfaits, bien desservies, emplois accessibles) attirent les habitants des villes voisines.</p>
+    <p>🍂 <b>Saisons</b> : le blé se moissonne en été, le raisin se vendange en automne (même total sur l’année) ; en hiver, chemins de terre et routes de montagne ralentissent. Au printemps, une <b>crue</b> peut noyer quelques semaines un tronçon bas au bord de l’eau (viaducs et tunnels épargnés).</p>
+    <p>🌙 La nuit tombe toutes les 2 minutes ; fumée, neige et feux d’artifice du 14 Juillet se règlent dans les Options de l’accueil.</p>
+    <p>🗞️ Chaque 1<sup>er</sup> janvier paraît <b>la Gazette</b> de votre compagnie ; Menu → 📸 <b>Carte postale</b> photographie la vue, 🏛️ <b>Musée</b> raconte l’histoire de chaque véhicule.</p>
     <p>📜 Les <b>contrats</b> demandent de livrer une quantité à une ville ou une usine avant une date, contre une prime.</p>
     <p>⛏️ Les mines <b>s’épuisent</b>, des <b>événements</b> (hiver, grève, crise de 1929…) bousculent l’économie. Le bouton ⚠️ Alertes de la barre du bas signale les problèmes.</p>
     <div class="btns"><button class="btn" data-a="close">C’est parti</button></div>
@@ -2681,6 +2804,9 @@ function renderView(keep){DIRTY=1;
     ${R.shot?`<img src="${R.shot}" style="width:100%;border-radius:8px">`:''}
     ${(R.errs||[]).length?`<p class="sub">Erreurs techniques :<br>${R.errs.map(e=>esc(e.m+' '+(e.src||''))).join('<br>')}</p>`:'<p class="sub">Aucune erreur technique enregistrée.</p>'}`;
   }
+  else if(v.k==='gz'){h=gzView(v)}
+  else if(v.k==='photo'){h=photoView()}
+  else if(v.k==='muse'){h=museView(v)}
   else if(v.k==='report'){
     h=`<div class="sh-h"><h3>📨 Signaler un problème</h3><button class="x" data-a="close">✕</button></div>
     <p class="sub">Décrivez ce qui s’est passé (ou votre idée) : ce que vous faisiez, ce que vous attendiez, ce qui s’est produit.</p>
@@ -2787,7 +2913,10 @@ const ACT={
     if(n===1)for(const k in P)if(P[k]===1)delete P[k]; // une seule priorité par arrêt
     if(n)P[d.t]=n;else delete P[d.t];if(!Object.keys(P).length)delete l.pri[sid];renderView(true)},
   lauto:d=>{const l=lineById(+d.id);if(l){l.auto=+d.v;renderView(true)}},
-  staff:d=>{G.staff=G.staff||{};G.staff[d.k]=!G.staff[d.k];const P=STAFF[d.k];toast(G.staff[d.k]?`${P.i} ${P.n} embauché : ${fmtS(P.pay())} par an`:`${P.i} ${P.n} : contrat terminé`);renderView(true)},
+  staff:d=>{G.staff=G.staff||{};G.staff[d.k]=!G.staff[d.k];const P=STAFF[d.k];if(G.staff[d.k])gzLog('staff',`La compagnie embauche un ${P.n.toLowerCase()}.`,1);toast(G.staff[d.k]?`${P.i} ${P.n} embauché : ${fmtS(P.pay())} par an`:`${P.i} ${P.n} : contrat terminé`);renderView(true)},
+  gz:()=>openView({k:'gz'}),muse:()=>openView({k:'muse'}),musem:d=>openView({k:'muse',m:d.m}),photo:()=>{PHOTO=makePostcard();openView({k:'photo'})},phshare:()=>photoShare(),gzgo:d=>openView({k:'gz',i:+d.i}),
+  gzshare:async d=>{const g=(G.gz||[])[+d.i];if(!g)return;const txt=gzText(g);try{if(navigator.share){await navigator.share({text:txt});return}}catch(e){if(e&&e.name==='AbortError')return}
+    try{await navigator.clipboard.writeText(txt);toast('📋 Journal copié : collez-le dans un message',true)}catch(e){toast(txt,true)}},
   lautoall:d=>{G.autoDef=+d.v;for(const l of G.lines)l.auto=+d.v;toast(+d.v?'🔄 Toutes les lignes renouvellent leurs véhicules usés':'🔄 Renouvellement automatique coupé partout');renderView(true)},
   vfold:()=>{OPTS.vfold=!OPTS.vfold;if(view)view.veh=null;saveOpts();renderView(true)},
   editl:d=>{const l=lineById(+d.id);if(!l)return;draft={stops:l.stops.slice(),mode:l.mode,edit:l.id};if(mode==='line')mode='view';setMode('line')},
@@ -2823,13 +2952,14 @@ function setMode(m){
 document.querySelectorAll('#bar button[data-m]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.m)));
 document.querySelectorAll('#bar button[data-p]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.p;if(view&&view.k===k){closeSheet();return}if(mode!=='view')setMode('view');openView({k})}));
 $('#money').addEventListener('click',()=>{if(view&&view.k==='fin'){closeSheet();return}openView({k:'fin'})});
+$('#gzc').addEventListener('click',()=>{if(mode!=='view')setMode('view');openView({k:'gz'})});
 $('#ctc').addEventListener('click',()=>{G.ct.offers.forEach(c=>c.seen=1);if(mode!=='view')setMode('view');openView({k:'goals'});setTimeout(()=>{const e=[...sheet.querySelectorAll('.sec')].find(x=>x.textContent.includes('Offres'));if(e)e.scrollIntoView({block:'start'})},50);updCtc()});
 $('#goal').addEventListener('click',()=>{if(mode!=='view')setMode('view');openView({k:scenOn()?'scen':'goals'})});
 document.querySelectorAll('#spd button').forEach(b=>b.addEventListener('click',()=>{if(G&&G.over){openView({k:'over'});return}speed=+b.dataset.s;document.querySelectorAll('#spd button').forEach(x=>x.classList.toggle('on',x===b))}));
 function toast(msg,big){if(QUIET)return;const el=document.createElement('div');el.textContent=msg;if(big)el.className='big';$('#toast').appendChild(el);setTimeout(()=>el.remove(),big?5000:3200);while($('#toast').children.length>3)$('#toast').firstChild.remove()}
 updGoalChip.k=0;
 function updCtc(){const b=$('#ctc'),n=G&&!scenOn()?G.ct.offers.length:0;b.style.display=n?'block':'none';if(n){b.textContent=`📜 ${n} contrat${n>1?'s':''}`;b.classList.toggle('new',G.ct.offers.some(c=>!c.seen))}}
-function updGoalChip(){updCtc();const el=$('#goal'),g=curGoal();el.classList.toggle('scen',scenOn());
+function updGoalChip(){updCtc();updGzc();const el=$('#goal'),g=curGoal();el.classList.toggle('scen',scenOn());
   if(scenOn()){scenChip(el);el.classList.remove('done');return}
   const val=Math.max(0,Math.min(g.v(),g.t)),pc=Math.round(val/g.t*100);
   el.innerHTML=`🎯 ${esc(g.n)} <i><b style="width:${pc}%"></b></i> ${G.ct.active.length?`📜${G.ct.active.length}`:''} ${G.tokens?`<span style="color:var(--acc)">🗺️×${G.tokens}</span>`:''}`;
@@ -2850,7 +2980,7 @@ $('#layers').addEventListener('click',e=>{const b=e.target.closest('[data-l]');i
 // difficulté, options), scénarios et records (à venir, grisés), options, aide, import.
 const home=$('#home');let homeSt={p:'main'},homeSpeed=1;
 const OPTKEY='voiesconvois-essai.opts';
-let OPTS={tech:true,perf:false,seenHelp:false,snd:true,eco:true};try{Object.assign(OPTS,JSON.parse(localStorage.getItem(OPTKEY)||'{}'))}catch(e){}
+let OPTS={tech:true,perf:false,seenHelp:false,snd:true,eco:true,nuit:true,saisons:true,fumee:true};try{Object.assign(OPTS,JSON.parse(localStorage.getItem(OPTKEY)||'{}'))}catch(e){}
 const saveOpts=()=>{try{localStorage.setItem(OPTKEY,JSON.stringify(OPTS))}catch(e){}};
 function homeBtn(a,ic,t,sub,{dis=false,on=false,data=''}={}){return`<button class="hb${on?' on':''}" data-h="${a}" ${data} ${dis?'disabled':''}><span class="hi">${ic}</span><span class="ht"><b>${t}</b>${sub?`<small>${sub}</small>`:''}</span>${dis?'<span class="soon">bientôt</span>':''}</button>`}
 function renderHome(){const s=homeSt;let h='';
@@ -2917,7 +3047,10 @@ function renderHome(){const s=homeSt;let h='';
     ${homeBtn('perf','📊','Afficher les performances '+(OPTS.perf?'✅':'⛔'),'Images par seconde et temps de calcul, en haut à gauche (pour les tests)')}
     ${homeBtn('vdoux','🚄','Vitesses '+(OPTS.vdoux?'adoucies':'réelles'),OPTS.vdoux?'Trains rapides et avions ralentis à l’écran, capacité augmentée d’autant (même rendement)':'Trains et avions à leur vraie vitesse, avec accélération et freinage visibles')}
     ${homeBtn('snd','🔊','Sons '+(OPTS.snd?'✅':'⛔'),'Petits sons discrets : livraison, construction, achat, étape, alerte')}
-    ${homeBtn('eco','🔋','Économie de batterie '+(OPTS.eco?'✅':'⛔'),'30 images/s au plus, plus de dessin quand le jeu est en pause et que vous ne touchez à rien')}`}
+    ${homeBtn('eco','🔋','Économie de batterie '+(OPTS.eco?'✅':'⛔'),'30 images/s au plus, plus de dessin quand le jeu est en pause et que vous ne touchez à rien')}
+    ${homeBtn('nuit','🌙','Jour et nuit '+(OPTS.nuit?'✅':'⛔'),'Toutes les 2 minutes, la nuit tombe : fenêtres, réverbères des gares et phares s’allument')}
+    ${homeBtn('saisons','🍂','Saisons à l’écran '+(OPTS.saisons?'✅':'⛔'),'Couleurs de saison et neige en hiver sur les hauteurs (les récoltes et l’hiver sur les routes comptent toujours)')}
+    ${homeBtn('fumee','💨','Fumée des locomotives '+(OPTS.fumee?'✅':'⛔'),'Panaches des locomotives à vapeur et des bateaux à vapeur')}`}
   home.innerHTML=`<div class="hin">${h}</div>`;home.classList.add('open');
   if(s.p==='new'){const q=$('#hq');q.addEventListener('input',()=>{$('#hr').innerHTML=frSearch(q.value).map(c=>`<button class="hres" data-h="map" data-m="${esc(frKey(c,homeSt.km||100))}">📍 <b>${esc(c.n)}</b> <small>${fmtN(c.h)} hab.</small></button>`).join('')})}}
 function showHome(p){if(!home.classList.contains('open')){homeSpeed=speed||1;speed=0;syncSpd()}homeSt={p:p||'main',diff:G&&G.diff||'normal',map:''};closeSheet();renderHome()}
@@ -2936,6 +3069,7 @@ const HACT={
   sdel:d=>{const b=home.querySelector(`[data-h="sdel"][data-id="${d.id}"]`);if(b&&!b.dataset.c){b.dataset.c=1;b.textContent='Supprimer ?';return}delSlot(d.id);renderHome()},
   free:()=>{if(G.scen){G.scen.free=true;const old=G.slot;G.slot=null;saveLocal();if(old&&old!==G.slot)delSlot(old)}homeSpeed=1;hideHome();toast('🗺️ Partie libre : plus de limite de temps')},
   eco:()=>{OPTS.eco=!OPTS.eco;saveOpts();renderHome()},
+  nuit:()=>{OPTS.nuit=!OPTS.nuit;saveOpts();renderHome()},saisons:()=>{OPTS.saisons=!OPTS.saisons;saveOpts();renderHome()},fumee:()=>{OPTS.fumee=!OPTS.fumee;saveOpts();renderHome()},
   vdoux:()=>{OPTS.vdoux=!OPTS.vdoux;saveOpts();if(typeof recomputeAll==='function')recomputeAll();renderHome()},
   snd:()=>{OPTS.snd=!OPTS.snd;saveOpts();if(OPTS.snd)snd('tick',0);renderHome()},
   cont:()=>{if(G.scen&&!G.scen.free&&G.scen.done!=null){homeSt.p='end';renderHome();return}hideHome()},help:()=>{hideHome();speed=0;syncSpd();openView({k:'help'})},imp:()=>{hideHome();speed=0;syncSpd();openView({k:'io',mode:'import'})},
@@ -3188,13 +3322,14 @@ function playerLinks(a,b,n){return G.lines.some(l=>{const st=l.stops.map(stById)
   return G.vehs.filter(v=>v.line===l.id&&VM[v.model].k==='pass').length>=n})}
 function rivYear(){if(G.scen||year()<1858)return;G.riv=G.riv||{name:RIV_N[(G.seed>>>0)%RIV_N.length],lines:[]};const R=G.riv;
   // abandons
-  for(const r of R.lines.slice()){if(playerLinks(r.a,r.b,3)){r.beat=(r.beat||0)+1;if(r.beat>=2){R.lines=R.lines.filter(x=>x!==r);rivFree(r,'pub');toast(`🏆 ${R.name} abandonne ${G.towns[r.a].name} – ${G.towns[r.b].name} face à votre service !`,true)}}else r.beat=0}
+  for(const r of R.lines.slice()){if(playerLinks(r.a,r.b,3)){r.beat=(r.beat||0)+1;if(r.beat>=2){R.lines=R.lines.filter(x=>x!==r);rivFree(r,'pub');gzLog('rival_out',`${R.name} abandonne sa ligne ${G.towns[r.a].name} – ${G.towns[r.b].name} face à la compagnie.`,5);toast(`🏆 ${R.name} abandonne ${G.towns[r.a].name} – ${G.towns[r.b].name} face à votre service !`,true)}}else r.beat=0}
   for(const r of R.lines)if(!r.built)rivRoad(r); // parties d'avant 0.12.12 : la rivale construit ses routes
-  if(R.lines.length>=rivMax()||Math.random()>.45)return;
+  rivRail(R);
+  if(R.lines.filter(r=>(r.mode||'road')==='road').length>=rivMax()||Math.random()>.45)return;
   const T=G.towns.filter(t=>townVis(t)&&G.par[pIdx(t.x,t.y)]&&t.pop>=800);let best=null,bv=0;
   for(const a of T)for(const b of T){if(a.id>=b.id)continue;const d=Math.hypot(a.x-b.x,a.y-b.y);if(d<10||d>45)continue;
     if(R.lines.some(r=>(r.a===a.id&&r.b===b.id))||playerLinks(a.id,b.id,2))continue;const v=Math.min(a.pop,b.pop)*Math.random();if(v>bv){bv=v;best=[a,b]}}
-  if(!best)return;const r={a:best[0].id,b:best[1].id,since:G.month};R.lines.push(r);rivRoad(r);
+  if(!best)return;const r={a:best[0].id,b:best[1].id,since:G.month};R.lines.push(r);rivRoad(r);gzLog('rival',`${R.name} ouvre une ligne ${best[0].name} – ${best[1].name}${r.tiles?' et construit sa propre route':''}.`,4);
   toast(`🚌 Concurrence : ${R.name} ouvre une ligne ${best[0].name} – ${best[1].name}${r.tiles?` et construit sa propre route (${r.tiles} cases, péage si vous l’empruntez)`:''}. Elle vous prend des voyageurs : reliez ces villes avec au moins 3 véhicules pendant 2 ans, ou rachetez-la.`,true)}
 // ---------- essai 0.12.12 (idée de Cédric, retour d'Hermite : « les concurrents sont invisibles ») ----------
 // La rivale construit sa propre route entre ses deux villes (en réutilisant les routes existantes). Ses tronçons (L.own) :
@@ -3202,11 +3337,20 @@ function rivYear(){if(G.scen||year()<1858)return;G.riv=G.riv||{name:RIV_N[(G.see
 // et par véhicule et par an), impossibles à améliorer. Rachat de la ligne : ses routes, une gare dans chaque ville, une
 // ligne et ses voitures deviennent les vôtres (entretien compris). Si elle abandonne, ses routes deviennent publiques
 // (L.pub : ni péage ni entretien ; les améliorer en fait les vôtres).
-const RIV_TOLL=12;
+const RIV_TOLL=12,RIV_TOLL_R=36; // € par case et par véhicule et par an (route, chemin de fer)
+// essai 0.14.0 : à partir de 1860, la rivale ouvre aussi des lignes de chemin de fer entre grandes villes (1 en normal,
+// 2 en difficile, 3 en magnat), avec sa propre voie ; mêmes règles de péage, d'abandon et de rachat.
+function rivRail(R){const mx=G.diff==='normal'?1:G.diff==='difficile'?2:G.diff==='magnat'?3:0;if(ery()<1860||R.lines.filter(r=>r.mode==='rail').length>=mx||Math.random()>.35)return;
+  const T=G.towns.filter(t=>townVis(t)&&G.par[pIdx(t.x,t.y)]&&t.pop>=2500);let best=null,bv=0;
+  for(const a of T)for(const b of T){if(a.id>=b.id)continue;const d=Math.hypot(a.x-b.x,a.y-b.y);if(d<15||d>60)continue;
+    if(R.lines.some(r=>r.a===a.id&&r.b===b.id)||playerLinks(a.id,b.id,2))continue;const v=Math.min(a.pop,b.pop)*(.5+Math.random());if(v>bv){bv=v;best=[a,b]}}
+  if(!best)return;const r={a:best[0].id,b:best[1].id,since:G.month,mode:'rail'};R.lines.push(r);rivRoad(r);if(!r.tiles&&!r.path){R.lines=R.lines.filter(x=>x!==r);return}
+  gzLog('rival',`${R.name} inaugure son chemin de fer ${best[0].name} – ${best[1].name}.`,5);
+  toast(`🚂 Concurrence : ${R.name} pose sa propre voie ferrée entre ${best[0].name} et ${best[1].name} (${r.tiles} cases, péage de ${RIV_TOLL_R} € par case et par train si vous l’empruntez). Rachetez-la, ou battez-la avec une ligne d’au moins 3 véhicules.`,true)}
 const rivKey=r=>r.a+'-'+r.b+'-'+r.since;
-function rivRoad(r){r.built=1;const a=G.towns[r.a],b=G.towns[r.b];if(!a||!b)return;const P=findPath({x:a.x,y:a.y,pt:1},{x:b.x,y:b.y,pt:1},'road');if(!P)return;
-  const was=new Set();for(const [x,y] of P)if(roadN[idx(x,y)])was.add(x+','+y);
-  const lvl=Math.min(2,bestLvl('road')),n0=G.links.length,n=addPath(P,'road',lvl,1,false,false,0);let tiles=0;
+function rivRoad(r){r.built=1;const a=G.towns[r.a],b=G.towns[r.b],m=r.mode||'road';if(!a||!b)return;const P=findPath({x:a.x,y:a.y,pt:1},{x:b.x,y:b.y,pt:1},m);if(!P)return;
+  const N=m==='rail'?railN:roadN,was=new Set();for(const [x,y] of P)if(N[idx(x,y)])was.add(x+','+y);
+  const lvl=m==='rail'?1:Math.min(2,bestLvl('road')),n0=G.links.length,n=addPath(P,m,lvl,1,false,false,m==='rail'?MAXG.rail:0);let tiles=0;
   for(const L of G.links.slice(n0)){const inner=L.path.slice(1,-1);if(inner.length&&inner.filter(([x,y])=>!was.has(x+','+y)).length>=inner.length/2){L.own='riv';L.rl=rivKey(r);tiles+=L.path.length-1}}
   tidyJunctions();rebuildTiles();recomputeAll();r.tiles=tiles}
 // routes d'une ligne rivale qui changent de main : 'pub' (abandon) ou 'joueur' (rachat)
@@ -3215,42 +3359,50 @@ function rivFree(r,to){const k=rivKey(r);let n=0;for(const L of G.links)if(L.own
 const rivOwned=L=>{if(L&&L.own){toast(`🚌 Route de ${G.riv?G.riv.name:'la concurrence'} : vous ne pouvez pas la modifier. Rachetez sa ligne pour qu’elle devienne la vôtre.`);return true}return false};
 // péages du mois : chaque véhicule d'une ligne qui emprunte des tronçons de la rivale
 function rivTolls(){if(!G.riv)return 0;let tot=0;for(const l of G.lines){const R=LR[l.id];if(!R||!R.links)continue;let t=0;for(const id of R.links){const L=LM.get(id);if(L&&L.own)t+=L.path.length-1}
-    const nv=G.vehs.filter(v=>v.line===l.id).length,c=t*RIV_TOLL*nv/12;l.toll=t?{tiles:t,y:Math.round(c*12)}:null;tot+=c}
+    const nv=G.vehs.filter(v=>v.line===l.id).length,c=t*(l.mode==='rail'?RIV_TOLL_R:RIV_TOLL)*nv/12;l.toll=t?{tiles:t,y:Math.round(c*12)}:null;tot+=c}
   if(tot){spend(tot);G.riv.toll=(G.riv.toll||0)+tot}return tot}
 // gare routière la plus proche du centre d'une ville (réutilise celle du joueur s'il en a une)
-function rivStation(tw){const have=G.stations.find(s=>(s.kind==='road'||s.dual)&&s.ct.includes(tw.id));if(have)return have;
-  for(let r=0;r<=5;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const x=tw.x+dx,y=tw.y+dy;if(canPlaceStation(x,y,'road'))continue;
-    const st={id:G.nid++,x,y,kind:'road',ext:0,pool:{},lots:{}};catchOf(st);st.name=stationName(st);G.stations.push(st);connectStation(st);autoSpur(st);return st}
+function rivStation(tw,m){m=m||'road';const have=G.stations.find(s=>canMode(s,m)&&s.ct.includes(tw.id));if(have)return have;
+  for(let r=0;r<=5;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const x=tw.x+dx,y=tw.y+dy;if(canPlaceStation(x,y,m))continue;
+    const st={id:G.nid++,x,y,kind:m,ext:0,pool:{},lots:{}};catchOf(st);st.name=stationName(st);G.stations.push(st);connectStation(st);autoSpur(st);return st}
   return null}
 const rivBuy=r=>Math.round((150000+100000*(G.riv.bought||0))/10000)*10000;
 function rivSell(i){const R=G.riv,r=R&&R.lines[i];if(!r)return;const c=rivBuy(r);if(!can(c))return;spend(c);R.lines.splice(i,1);R.bought=(R.bought||0)+1;
   const nr=rivFree(r,'joueur'),A=G.towns[r.a],B=G.towns[r.b];let extra='';
   // ses voitures et ses arrêts deviennent une ligne à vous
-  const sa=A&&rivStation(A),sb=B&&rivStation(B);
-  if(sa&&sb&&sa!==sb){const l={id:G.nid++,name:'Ligne '+(G.lines.length+1)+' (ex-'+R.name+')',color:LCOL[G.lines.length%LCOL.length],mode:'road',stops:[sa.id,sb.id],py:0,ply:0,minLoad:0,auto:G.autoDef?1:0,born:G.month};
-    G.lines.push(l);recomputeAll();const M=VEH.filter(x=>x.m==='road'&&x.k==='pass'&&x.y<=ery()).sort((a,b)=>b.y-a.y)[0],n=Math.min(4,2+Math.floor(((A.pop||0)+(B.pop||0))/8000));
+  const m=r.mode||'road',sa=A&&rivStation(A,m),sb=B&&rivStation(B,m);
+  if(sa&&sb&&sa!==sb){const l={id:G.nid++,name:'Ligne '+(G.lines.length+1)+' (ex-'+R.name+')',color:LCOL[G.lines.length%LCOL.length],mode:m,stops:[sa.id,sb.id],py:0,ply:0,minLoad:0,auto:G.autoDef?1:0,born:G.month};
+    G.lines.push(l);recomputeAll();gzLine(l);const M=VEH.filter(x=>x.m===m&&x.k==='pass'&&x.y<=ery()).sort((a,b)=>b.y-a.y)[0],n=m==='rail'?1:Math.min(4,2+Math.floor(((A.pop||0)+(B.pop||0))/8000));
     const q=QUIET;QUIET=true;try{for(let k=0;k<n;k++){G.money+=M.p;buyVeh(l.id,M.id);G.fin.exp-=M.p}}finally{QUIET=q}
-    extra=` · ${l.name} : ${G.vehs.filter(v=>v.line===l.id).length} ${M.n.toLowerCase()}(s)`}
-  refreshAcc();toast(`🤝 Ligne ${A.name} – ${B.name} rachetée : ${fmt(c)}${nr?' · ses routes sont à vous (entretien compris)':''}${extra}`,true);refresh()}
+    const got=G.vehs.filter(v=>v.line===l.id).length;
+    if(got)extra=` · ${l.name} : ${got} ${M.n.toLowerCase()}(s)`;else{earn(M.p);G.riv.refund=(G.riv.refund||0)+M.p;extra=` · ${l.name} créée ; ses ${m==='rail'?'trains':'voitures'} n’ont pas trouvé de place (voie saturée) et ont été revendus : +${fmt(M.p)}`}}
+  refreshAcc();gzLog('rival_buy',`La compagnie rachète la ligne ${A.name} – ${B.name} de ${R.name}.`,5);toast(`🤝 Ligne ${A.name} – ${B.name} rachetée : ${fmt(c)}${nr?' · ses routes sont à vous (entretien compris)':''}${extra}`,true);refresh()}
 function rivView(){const R=G.riv;return`<div class="sh-h"><h3>🚌 Concurrence</h3><button class="x" data-a="close">✕</button></div>
   ${R&&R.lines.length?`<p class="sub">${esc(R.name)} prend 25 % des voyageurs des villes qu’elle dessert : environ <b>${fmtN(rivLoss())} voyageurs par mois</b> perdus pour vous. Ses voitures (grises) roulent sur ses propres routes (liseré rouge) et sur les vôtres, qu’elles peuvent encombrer. Vos véhicules paient un péage de ${RIV_TOLL} € par case et par an sur ses routes${R.toll?` (déjà ${fmtS(R.toll)} payés)`:''}. En rachetant une ligne, vous récupérez ses routes, une gare dans chaque ville et ses voitures.</p>${R.lines.map((r,i)=>`<div class="row"><span>${esc(G.towns[r.a].name)} – ${esc(G.towns[r.b].name)}<br><span class="sub">depuis ${Y0+Math.floor(r.since/12)}${r.beat?` · recule face à vous (${r.beat}/2 ans)`:' · reliez ces villes avec 3 véhicules pendant 2 ans pour la chasser'}</span></span><button class="btn sm" data-a="rbuy" data-i="${i}">Racheter<br><small>${fmtS(rivBuy(r))}</small></button></div>`).join('')}`:'<p class="sub">Aucune ligne concurrente pour l’instant.</p>'}`}
 // trajets et voitures de la rivale : elle emprunte vos routes quand elles existent (et les encombre), sinon elle trace la sienne
 function rivPaths(){const R=G.riv;if(!R)return;for(const r of R.lines){if(r.lc===G.links.length&&r.path!==undefined)continue;r.lc=G.links.length;const a=G.towns[r.a],b=G.towns[r.b];if(!a||!b){r.path=null;continue}
-    const p=findPath({x:a.x,y:a.y,pt:1},{x:b.x,y:b.y,pt:1},'road');r.path=p||null;r.tl=p?p.map(([x,y])=>{const h=roadN[idx(x,y)]?interiorAt(x,y,'road'):null;return h?h.L.id:0}):null}}
+    const m=r.mode||'road',p=findPath({x:a.x,y:a.y,pt:1},{x:b.x,y:b.y,pt:1},m);r.path=p||null;r.tl=p&&m==='road'?p.map(([x,y])=>{const h=roadN[idx(x,y)]?interiorAt(x,y,'road'):null;return h?h.L.id:0}):null}}
 const RIV_SP=14/12;
 function rivVehs(){const out=[],R=G.riv;if(!R)return out;const t=G.month*MONTH_SEC+G.mt;
   for(const r of R.lines){if(!r.path||r.path.length<2)continue;const L=r.path.length-1,n=Math.min(4,2+Math.floor(((G.towns[r.a]?.pop||0)+(G.towns[r.b]?.pop||0))/8000));
-    for(let i=0;i<n;i++){const s=(t*RIV_SP+i*2*L/n)%(2*L),back=s>L,pos=back?2*L-s:s,k=Math.min(L-1,Math.floor(pos)),f=pos-k,[x0,y0]=r.path[k],[x1,y1]=r.path[k+1];
-      out.push({x:x0+(x1-x0)*f+.5,y:y0+(y1-y0)*f+.5,a:Math.atan2(y1-y0,x1-x0)+(back?Math.PI:0),k,r})}}return out}
+    const rail=r.mode==='rail',nn=rail?Math.min(2,n):n,sp=rail?RIV_SP*2.5:RIV_SP;
+    for(let i=0;i<nn;i++){const s=(t*sp+i*2*L/nn)%(2*L),back=s>L,pos=back?2*L-s:s,k=Math.min(L-1,Math.floor(pos)),f=pos-k,[x0,y0]=r.path[k],[x1,y1]=r.path[k+1];
+      out.push({x:x0+(x1-x0)*f+.5,y:y0+(y1-y0)*f+.5,a:Math.atan2(y1-y0,x1-x0)+(back?Math.PI:0),k,r,pos,back})}}return out}
 function drawRivals(){const R=G.riv;
   for(const L of G.links)if(L.own){polyline(L.path,1.6,'#c0392bdd',[5,4])} // routes de la rivale
   if(!R||!R.lines.length)return;rivPaths();ctx.setLineDash([6,5]);ctx.lineWidth=3;ctx.strokeStyle='#9aa3ad99';
   for(const r of R.lines){const a=G.towns[r.a],b=G.towns[r.b];if(!a||!b)continue;ctx.beginPath();
     if(r.path){r.path.forEach(([x,y],i)=>i?ctx.lineTo((x+.5)*T,(y+.5)*T):ctx.moveTo((x+.5)*T,(y+.5)*T))}else{ctx.moveTo((a.x+.5)*T,(a.y+.5)*T);ctx.lineTo((b.x+.5)*T,(b.y+.5)*T)}ctx.stroke()}
   ctx.setLineDash([]);
-  for(const v of rivVehs()){ctx.save();ctx.translate(v.x*T,v.y*T);ctx.rotate(v.a);ctx.fillStyle='#0005';ctx.fillRect(-5,-2,11,5);ctx.fillStyle='#8a9099';ctx.fillRect(-6,-3,11,5);ctx.fillStyle='#c0392b';ctx.fillRect(-6,-.6,11,1.2);ctx.fillStyle='#222';ctx.fillRect(3,-2.5,2,4);ctx.restore()}}
+  for(const v of rivVehs()){if(v.r.mode==='rail'){rivTrain(v);continue}ctx.save();ctx.translate(v.x*T,v.y*T);ctx.rotate(v.a);ctx.fillStyle='#0005';ctx.fillRect(-5,-2,11,5);ctx.fillStyle='#8a9099';ctx.fillRect(-6,-3,11,5);ctx.fillStyle='#c0392b';ctx.fillRect(-6,-.6,11,1.2);ctx.fillStyle='#222';ctx.fillRect(3,-2.5,2,4);ctx.restore()}}
 // voyageurs perdus chaque mois au profit de la rivale (25 % de la génération des villes qu'elle dessert)
 const rivLoss=()=>{const R=G.riv;if(!R)return 0;const s=new Set();R.lines.forEach(r=>{s.add(r.a);s.add(r.b)});let n=0;for(const i of s){const tw=G.towns[i];if(tw&&G.stations.some(st=>st.ct.includes(i)))n+=tw.pop/12*1.25*.25}return Math.round(n)};
+
+// train de la rivale : locomotive grise à liseré rouge et trois voitures, le long de sa voie (fumée comprise)
+function rivTrain(v){const P=v.r.path,L=P.length-1,at=d=>{const q=Math.max(0,Math.min(L,d)),k=Math.min(L-1,Math.floor(q)),f=q-k,[x0,y0]=P[k],[x1,y1]=P[k+1];return{x:x0+(x1-x0)*f+.5,y:y0+(y1-y0)*f+.5,a:Math.atan2(y1-y0,x1-x0)}};
+  for(let j=3;j>=0;j--){const p=at(v.back?v.pos+j*.7:v.pos-j*.7);ctx.save();ctx.translate(p.x*T,p.y*T);ctx.rotate(p.a);ctx.fillStyle='#0005';ctx.fillRect(-4.5,-2,10,5.4);
+    ctx.fillStyle=j?'#9aa0a8':'#3a3f46';ctx.fillRect(-5,-2.8,10,5.4);ctx.fillStyle='#c0392b';ctx.fillRect(-5,-.6,10,1.2);ctx.restore()}
+  const h=at(v.pos);if(OPTS.fumee&&speed>0&&ery()<1950&&Math.random()<.2)puffAt(h.x,h.y,1)}
 // ====================== INTERFACE PC (0.10 essai) ======================
 // Raccourcis clavier ; sur grand écran, la barre d'outils passe à gauche et la fiche reste ouverte à droite (CSS).
 const KEYS={v:'view',g:'station',r:'road',f:'rail',l:'line'};
@@ -3656,6 +3808,146 @@ function staffView(){const S=G.staff||{};
   ${Object.entries(STAFF).map(([k,P])=>{const ok=P.need(),on=!!S[k];return`<div class="era"><h4><span>${P.i} ${P.n}</span><span class="sub">${fmtS(P.pay())}/an</span></h4>
     <div class="sub">${P.d}</div>${on&&G.staffLog&&G.staffLog[k]?`<div class="sub">Le mois dernier : ${G.staffLog[k]}</div>`:''}
     <div class="btns">${ok||on?`<button class="btn ${on?'s':''} sm" data-a="staff" data-k="${k}">${on?'Se séparer de lui':'Embaucher'}</button>`:`<span class="sub">🔒 À partir de ${P.needT}</span>`}</div></div>`}).join('')}`}
+// ====================== LA GAZETTE (essai 0.14.0) ======================
+// Chaque 1er janvier paraît le journal de l'année écoulée : la grande nouvelle de votre compagnie en une, les brèves,
+// la chronique du monde, les chiffres de l'exercice. Les journaux sont gardés (40 au plus) et se partagent en texte.
+// Événements notés pendant l'année par gzLog(kind, texte, poids) ; le plus lourd fait la une.
+function gzLog(k,t,w){if(!G||G.ai&&QUIET)return;G.gzl=G.gzl||[];G.gzl.push({y:year(),m:G.month%12,k,t,w:w||1});if(G.gzl.length>400)G.gzl.splice(0,G.gzl.length-400)}
+const GZ_TITLES=['La Gazette des Voies','Le Petit Convoyeur','L’Écho des Rails','Le Moniteur des Transports','Le Courrier du Réseau'];
+const gzTitle=()=>GZ_TITLES[((G.seed|0)%GZ_TITLES.length+GZ_TITLES.length)%GZ_TITLES.length];
+// titres de une, selon le genre d'événement (un peu de style « presse d'époque »)
+const GZ_HEAD={
+  first_rail:t=>['LE CHEMIN DE FER EST ARRIVÉ !','LA VAPEUR TRIOMPHE','PREMIER TRAIN : LA FOULE EN LIESSE'][t%3],
+  first_sea:t=>['LA COMPAGNIE PREND LA MER','LES QUAIS EN FÊTE'][t%2],
+  first_air:t=>['LA COMPAGNIE S’ENVOLE !','L’AVION, CE N’EST PLUS UN RÊVE'][t%2],
+  goal:t=>['UNE ANNÉE HISTORIQUE','LA COMPAGNIE FRANCHIT UN CAP','SUCCÈS SUR TOUTE LA LIGNE'][t%3],
+  city:t=>['LA VILLE EXPLOSE','ON NE RECONNAÎT PLUS LE BOURG','LA MÉTROPOLE EST NÉE'][t%3],
+  rival:t=>['LA CONCURRENCE S’INSTALLE','GUERRE DES TARIFS EN VUE','UN RIVAL À NOS PORTES'][t%3],
+  rival_out:t=>['LE RIVAL JETTE L’ÉPONGE','VICTOIRE SUR LA CONCURRENCE'][t%2],
+  rival_buy:t=>['RACHAT RETENTISSANT','LA COMPAGNIE AVALE SON RIVAL'][t%2],
+  line:t=>['NOUVELLE LIGNE INAUGURÉE','RUBAN COUPÉ, LIGNE OUVERTE','ON VOYAGE PLUS LOIN'][t%3],
+  ind:t=>['L’INDUSTRIE S’IMPLANTE','LES CHEMINÉES FUMENT'][t%2],
+  money_red:t=>['LES COMPTES DANS LE ROUGE','INQUIÉTUDE CHEZ LES ACTIONNAIRES'][t%2],
+  record:t=>['ANNÉE RECORD','LES CAISSES DÉBORDENT'][t%2],
+  flood:t=>['LES EAUX MONTENT !','LA CRUE DU SIÈCLE ?','PIEDS DANS L’EAU'][t%3],
+  calm:t=>['UNE ANNÉE TRANQUILLE','RIEN À SIGNALER, OU PRESQUE','LE RÉSEAU TOURNE ROND'][t%3]};
+function gzMake(y){G.gz=G.gz||[];if(G.gz.some(g=>g.y===y))return null;const L=(G.gzl||[]).filter(e=>e.y===y);
+  const inc=G.fin.lInc||0,exp=G.fin.lExp||0,res=inc-exp,prev=G.gz.length?G.gz[G.gz.length-1]:null;
+  // chiffres de l'année : livraisons par rapport au journal précédent
+  const del={...G.del},d0=(G.gzD||{}),dd={};for(const k in del)dd[k]=Math.round(del[k]-(d0[k]||0));G.gzD=del;
+  const pass=dd.pass||0,goods=Object.entries(dd).filter(([k])=>k!=='pass').reduce((a,[,v])=>a+v,0);
+  if(res<0)L.push({k:'money_red',t:`Exercice déficitaire : ${fmtS(-res)} de pertes.`,w:3});
+  else if(prev&&res>prev.st.res*1.5&&res>50000)L.push({k:'record',t:`Bénéfice record : ${fmtS(res)}, contre ${fmtS(prev.st.res)} l’an dernier.`,w:3});
+  const big=G.towns.filter(townVis).sort((a,b)=>b.pop-a.pop)[0];
+  const top=L.slice().sort((a,b)=>b.w-a.w||b.m-a.m)[0]||{k:'calm',t:`Les ${G.lines.length} lignes de la compagnie ont transporté ${fmtN(pass)} voyageurs et ${fmtN(goods)} unités de marchandises.`,w:0};
+  const chron=(G.news||[]).filter(n=>n.y===y).map(n=>n.t);
+  const g={y,title:gzTitle(),head:(GZ_HEAD[top.k]||GZ_HEAD.calm)(y),lead:top.t,
+    items:[...new Set(L.filter(e=>e!==top&&e.t!==top.t).sort((a,b)=>b.w-a.w||a.m-b.m).map(e=>e.t))].slice(0,7),chron,
+    st:{inc,exp,res,pass,goods,lines:G.lines.length,vehs:G.vehs.length,big:big?[big.name,Math.round(big.pop)]:null,money:Math.round(G.money)}};
+  G.gz.push(g);if(G.gz.length>40)G.gz.shift();G.gzNew=y;G.gzl=(G.gzl||[]).filter(e=>e.y>y);return g}
+function gzHtml(g){const s=g.st,price=year()<1900?'5 centimes':year()<1950?'25 centimes':'1 franc';
+  return`<div class="gz"><div class="gzt">${esc(g.title)}</div><div class="gzs"><span>Édition du 1<sup>er</sup> janvier ${g.y+1}</span><span>Bilan de l’année ${g.y}</span><span>${price}</span></div>
+  <h2 class="gzh">${esc(g.head)}</h2><p class="gzl">${esc(g.lead)}</p>
+  ${g.items.length?`<div class="gzc"><h4>Brèves de la compagnie</h4>${g.items.map(t=>`<p>— ${esc(t)}</p>`).join('')}</div>`:''}
+  <div class="gzc"><h4>Les chiffres de l’exercice</h4><p>Recettes <b>${fmtS(s.inc)}</b> · dépenses <b>${fmtS(s.exp)}</b> · ${s.res>=0?'bénéfice':'perte'} <b>${fmtS(Math.abs(s.res))}</b></p>
+    <p>${fmtN(s.pass)} voyageurs, ${fmtN(s.goods)} unités de marchandises · ${s.lines} lignes, ${s.vehs} véhicules${s.big?` · plus grande ville : ${esc(s.big[0])} (${fmtN(s.big[1])} hab.)`:''}</p></div>
+  ${g.chron.length?`<div class="gzc"><h4>Le monde en ${g.y}</h4>${g.chron.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}</div>`}
+function gzText(g){const s=g.st;return`📰 ${g.title} — bilan ${g.y}\n${g.head}\n${g.lead}\n${g.items.map(t=>'— '+t).join('\n')}\nRecettes ${fmtS(s.inc)}, ${s.res>=0?'bénéfice':'perte'} ${fmtS(Math.abs(s.res))} · ${s.lines} lignes · ${fmtN(s.pass)} voyageurs\n(Voies et Convois)`}
+function gzView(v){const list=G.gz||[];if(!list.length)return`<div class="sh-h"><h3>📰 La Gazette</h3><button class="x" data-a="close">✕</button></div><p class="sub">Le premier numéro paraîtra le 1<sup>er</sup> janvier, avec le bilan de l’année.</p>`;
+  const i=v.i===undefined?list.length-1:clamp(v.i,0,list.length-1),g=list[i];G.gzNew=0;updGzc();
+  return`<div class="sh-h"><h3>📰 La Gazette</h3><button class="x" data-a="close">✕</button></div>${gzHtml(g)}
+   <div class="btns"><button class="btn s sm" data-a="gzgo" data-i="${i-1}" ${i?'':'disabled'}>‹ ${i?list[i-1].y:''}</button><button class="btn sm" data-a="gzshare" data-i="${i}">Partager</button><button class="btn s sm" data-a="gzgo" data-i="${i+1}" ${i<list.length-1?'':'disabled'}>${i<list.length-1?list[i+1].y:''} ›</button></div>`}
+function updGzc(){const b=$('#gzc');if(!b)return;const on=G&&G.gzNew&&!scenOn();b.style.display=on?'block':'none';if(on)b.textContent=`📰 Gazette ${G.gzNew}`}
+// hooks : nouvelle année, nouvelles lignes, villes qui franchissent un cap
+const CITY_STEPS=[2000,5000,10000,20000,50000,100000,250000];
+function gzCities(){for(const t of G.towns){if(!townVis(t)||!G.par[pIdx(t.x,t.y)])continue;const k=CITY_STEPS.filter(s=>t.pop>=s).length;if((t.gzk||0)<k){if(t.gzk!==undefined)gzLog('city',`${t.name} dépasse les ${fmtN(CITY_STEPS[k-1])} habitants.`,k>=3?3:2);t.gzk=k}}}
+function gzLine(l){const st=l.stops.map(stById).filter(Boolean),names=[...new Set(st.map(s=>s.name.replace(/^(Arrêt|Gare|Port|Aérodrome) (de |d’|du )?/,'')))].join(' – ');
+  const first=!G.lines.some(o=>o!==l&&o.mode===l.mode);
+  if(first&&l.mode==='rail')gzLog('first_rail',`Premier train de la compagnie : ${names}.`,6);
+  else if(first&&l.mode==='sea')gzLog('first_sea',`Premier bateau de la compagnie : ${names}.`,5);
+  else if(first&&l.mode==='air')gzLog('first_air',`Premier avion de la compagnie : ${names}.`,6);
+  else gzLog('line',`Inauguration de la ${l.name} (${l.mode==='rail'?'chemin de fer':l.mode==='sea'?'navigation':l.mode==='air'?'aviation':'route'}) : ${names}.`,l.mode==='rail'?2:1)}
+// ====================== CARTE POSTALE (essai 0.14.0) ======================
+// Une photo de la vue actuelle, façon carte postale ancienne : teinte sépia, bord blanc, légende « Souvenir de … » et cachet.
+// Elle se partage (Android) ou se télécharge.
+function photoTown(){const cx=cam.x/T,cy=cam.y/T;let best=null,bd=1e9;for(const t of G.towns){if(!townVis(t))continue;const d=Math.hypot(t.x-cx,t.y-cy);if(d<bd){bd=d;best=t}}return best}
+function makePostcard(){closeSheet();const tw=photoTown(),y=year();DIRTY=1;draw();
+  const src=cv,W0=src.width,H0=src.height,b=Math.round(Math.min(W0,H0)*.045),cap=Math.round(Math.min(W0,H0)*.11);
+  const c=document.createElement('canvas');c.width=W0+2*b;c.height=H0+2*b+cap;const g=c.getContext('2d');
+  g.fillStyle='#f6f0e2';g.fillRect(0,0,c.width,c.height);
+  try{g.filter='sepia(.55) saturate(.85) contrast(1.05) brightness(1.03)'}catch(e){}
+  g.drawImage(src,b,b);g.filter='none';
+  // vignette
+  const vg=g.createRadialGradient(b+W0/2,b+H0/2,Math.min(W0,H0)*.35,b+W0/2,b+H0/2,Math.max(W0,H0)*.7);vg.addColorStop(0,'rgba(60,40,20,0)');vg.addColorStop(1,'rgba(60,40,20,.38)');g.fillStyle=vg;g.fillRect(b,b,W0,H0);
+  g.strokeStyle='#5a4a32';g.lineWidth=Math.max(1,b*.06);g.strokeRect(b,b,W0,H0);
+  // légende
+  const fs=Math.round(cap*.36);g.fillStyle='#3a2e1e';g.textAlign='left';g.textBaseline='middle';g.font=`italic ${fs}px Georgia,serif`;
+  g.fillText(`Souvenir de ${tw?tw.name:'la compagnie'} — ${y}`,b,H0+b+cap*.42);
+  g.font=`${Math.round(fs*.55)}px Georgia,serif`;g.fillStyle='#6a5a42';
+  g.fillText(`${gzTitle()} · ${G.lines.length} ligne${G.lines.length>1?'s':''}, ${G.vehs.length} véhicule${G.vehs.length>1?'s':''}${tw?` · ${fmtN(Math.round(tw.pop))} habitants`:''}`,b,H0+b+cap*.8);
+  // cachet de la poste
+  const r=cap*.42,x=c.width-b-r*1.2,yy=H0+b+cap*.5;g.save();g.translate(x,yy);g.rotate(-.18);g.strokeStyle='rgba(150,40,40,.75)';g.lineWidth=Math.max(1.5,r*.06);
+  g.beginPath();g.arc(0,0,r,0,7);g.stroke();g.beginPath();g.arc(0,0,r*.78,0,7);g.stroke();g.fillStyle='rgba(150,40,40,.8)';g.textAlign='center';
+  g.font=`bold ${Math.round(r*.32)}px Georgia,serif`;g.fillText(String(y),0,r*.05);g.font=`${Math.round(r*.17)}px Georgia,serif`;g.fillText(MONTHS[G.month%12].toUpperCase(),0,-r*.4);g.font=`${Math.round(r*.12)}px Georgia,serif`;g.fillText('VOIES ET CONVOIS',0,r*.45);g.restore();
+  return{url:c.toDataURL('image/jpeg',.88),canvas:c,name:`carte-postale-${(tw?tw.name:'reseau').replace(/[^A-Za-zÀ-ÿ0-9]+/g,'-')}-${y}.jpg`}}
+let PHOTO=null;
+function photoView(){return`<div class="sh-h"><h3>📸 Carte postale</h3><button class="x" data-a="close">✕</button></div>
+  ${PHOTO?`<img src="${PHOTO.url}" alt="Carte postale" style="width:100%;border-radius:4px;box-shadow:0 3px 10px #0008">`:''}
+  <div class="btns"><button class="btn sm" data-a="phshare">Partager</button><a class="btn s sm" href="${PHOTO?PHOTO.url:'#'}" download="${PHOTO?PHOTO.name:''}">Télécharger</a><button class="btn s sm" data-a="photo">Reprendre</button></div>
+  <p class="sub">Astuce : cadrez la vue avant (zoom, nuit, hiver…), puis Menu → 📸 Carte postale. La photo ne montre que la carte, sans les boutons.</p>`}
+async function photoShare(){if(!PHOTO)return;try{const blob=await new Promise(ok=>PHOTO.canvas.toBlob(ok,'image/jpeg',.88));const f=new File([blob],PHOTO.name,{type:'image/jpeg'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text:'Voies et Convois'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  toast('Partage non disponible ici : utilisez « Télécharger »',true)}
+// ====================== MUSÉE DES VÉHICULES (essai 0.14.0) ======================
+// Tous les modèles du jeu, par mode, avec leur dessin, leurs chiffres et une petite histoire vraie.
+// Ceux qui ne sont pas encore inventés restent sous un drap : « à découvrir en 18xx ».
+const MUSE={
+  tvap:'Inspirée de la Crampton (1849), aux immenses roues motrices de 2,1 m : on disait « prendre la Crampton » pour « prendre le train ».',
+  fvap:'Les locomotives à trois essieux couplés, comme les « Bourbonnais » du PLM (1854), tirent les trains de marchandises à petite vitesse.',
+  exp:'Le PLM fait rouler dès 1894 ses « Coupe-vent », à l’avant taillé en biseau pour fendre l’air : la vitesse devient un argument.',
+  flourd:'À quatre essieux moteurs, les « Consolidation » tirent les lourds trains de charbon et de minerai du Nord et de l’Est.',
+  adie:'Les locomotives diesel remplacent peu à peu la vapeur après la guerre ; les dernières vapeurs de la SNCF s’éteignent dans les années 1970.',
+  fdie:'Plus besoin de faire le plein d’eau tous les 100 km : le diesel change la vie des dépôts.',
+  elec:'Les CC 6500 (1969), au « nez cassé » dessiné par Paul Arzens, filent à 200 km/h sur les grandes lignes électrifiées.',
+  felec:'Sur les lignes électrifiées, une seule machine tire ce qu’il fallait jadis trois locomotives à vapeur pour remorquer.',
+  tgv:'Le TGV Sud-Est relie Paris à Lyon dès 1981 ; la même année, une rame bat le record du monde à 380 km/h.',
+  dili:'La diligence relaie ses chevaux toutes les quatre ou cinq lieues ; les voyageurs de l’impériale, sur le toit, paient moins cher.',
+  char:'La charrette à deux roues, tirée par un cheval ou des bœufs : le véhicule de tous les jours dans les campagnes.',
+  malle:'Plus légère et plus rapide que la diligence, la malle-poste emporte le courrier et quelques voyageurs pressés.',
+  charr:'Essieux renforcés, ridelles hautes, deux chevaux : la charrette se fait « de roulier » pour les longs charrois.',
+  omnic:'La Compagnie générale des omnibus de Paris naît en 1855 : trois chevaux, une impériale, et des voyageurs serrés comme des sardines.',
+  chariot:'Le chariot à quatre roues et quatre chevaux, roi des routes empierrées avant le moteur.',
+  omniv:'Léon Serpollet fait rouler des véhicules à vapeur dans Paris dans les années 1890 : le cheval a enfin un concurrent.',
+  tvr:'En 1873, Amédée Bollée conduit son « Obéissante », une voiture à vapeur, du Mans à Paris. Les tracteurs routiers suivent.',
+  omni:'En 1906, la première ligne d’autobus à moteur de Paris relie Montmartre à Saint-Germain-des-Prés.',
+  cam1:'Le moteur entraîne les roues par une chaîne, comme une bicyclette ; pendant la Grande Guerre, les camions tiennent la « Voie sacrée ».',
+  cam2:'Pneus, cabine fermée, 50 km/h : le camion devient un vrai concurrent du chemin de fer pour les courtes distances.',
+  car:'L’autocar dessert les villages que le train ne verra jamais, et emmène les familles en congés payés.',
+  bus:'Le bus moderne, à plancher bas et grande capacité, est roi des villes.',
+  semi:'La semi-remorque et l’autoroute font la révolution du transport de marchandises.',
+  gab:'À fond plat, la gabare descend la Loire ou la Dordogne au fil du courant et remonte à la voile ou au halage.',
+  vapf:'Dès les années 1820, des bateaux à vapeur emmènent les voyageurs sur la Seine, la Loire et le Rhône.',
+  cabo:'Le caboteur à vapeur longe les côtes de port en port, chargé de charbon, de vin ou de bois.',
+  pen:'Le gabarit « Freycinet » (1879) fixe la taille des écluses : la péniche de 38,5 m devient le standard des canaux français.',
+  vedf:'Rapide et maniable, la vedette fluviale promène les voyageurs sur les fleuves.',
+  paq:'Le paquebot côtier relie les grands ports ; on y voyage en cabine, en première ou en troisième classe.',
+  cargo:'Le moteur diesel remplace la chaudière : plus de soutiers, plus de place pour la cargaison.',
+  autf:'L’automoteur fluvial, plus grand et plus rapide que la péniche, prolonge la vie des canaux.',
+  hydro:'Porté par ses ailes immergées, l’hydroglisseur semble voler au-dessus de l’eau.',
+  pcont:'Inventé dans les années 1950, le conteneur change le commerce mondial : on charge un navire en quelques heures au lieu de plusieurs jours.',
+  bip:'L’aventure Latécoère commence en 1918 à Toulouse ; Mermoz et Saint-Exupéry portent le courrier jusqu’en Amérique du Sud.',
+  dc3:'Le bimoteur de ligne des années 1930 rend le voyage aérien régulier : Paris – Londres en deux heures.',
+  acargo:'L’avion cargo transporte ce qui est léger, précieux ou pressé.',
+  cara:'La Caravelle, construite à Toulouse, entre en service en 1959 : le premier biréacteur moyen-courrier, réacteurs à l’arrière.',
+  jumbo:'Le Boeing 747 (1970) puis l’Airbus A300 (1974), né de la coopération européenne à Toulouse, ouvrent l’ère des gros-porteurs.'};
+const MUSE_M=[['rail','🚂 Chemin de fer'],['road','🛣️ Route'],['sea','⚓ Navigation'],['air','✈️ Aviation']];
+function museView(v){const m=v.m||'rail',now=ery(),list=VEH.filter(M=>M.m===m).sort((a,b)=>a.y-b.y),got=VEH.filter(M=>M.y<=now).length;
+  return`<div class="sh-h"><h3>🏛️ Musée des véhicules</h3><button class="x" data-a="close">✕</button></div>
+  <p class="sub">${got} modèles sur ${VEH.length} déjà inventés. Les autres attendent sous leur drap.</p>
+  <div class="seg">${MUSE_M.map(([k,n])=>`<button class="${k===m?'on':''}" data-a="musem" data-m="${k}">${n}</button>`).join('')}</div>
+  ${list.map(M=>{const ok=M.y<=now;return`<div class="era" style="${ok?'':'opacity:.45'}"><h4><span>${ok?esc(M.n):'🔒 '+(M.y-now<=15?esc(M.n):'Modèle inconnu')}</span><span class="sub">${M.y}</span></h4>
+    ${ok?`<div style="display:flex;gap:10px;align-items:center"><div style="flex:0 0 80px">${vehSVG(M)}</div><div class="sub">${M.cap?`${M.cap} ${M.k==='pass'?'places':'unités'}`:`${M.mw} voitures ou wagons`} · ${M.s} km/h · ${fmtS(M.p)}</div></div>
+    ${MUSE[M.id]?`<p class="sub">📜 ${esc(MUSE[M.id])}</p>`:''}`:`<p class="sub">À découvrir en ${M.y}${G.techOff?'':' (ou plus tôt, grâce au progrès technique)'}.</p>`}</div>`}).join('')}`}
 // ====================== SAUVEGARDE ======================
 function serialize(){return JSON.stringify({...G,savedAt:Date.now()})}
 function migrate(o){
@@ -3752,7 +4044,7 @@ function frame(now){
   aiCam(dt,now);
   for(const f of floaters)f.t-=dt;floaters=floaters.filter(f=>f.t>0);
   uiT+=dt;if(uiT>.5){uiT=0;checkGoals();scenCheck();tutoUpd();aiTick();updGoalChip();const m=$('#money');m.textContent=(G.sb?'🧪 ':'')+fmtS(G.money);m.classList.toggle('neg',G.money<0);
-    $('#date').innerHTML=MONTHS[G.month%12]+' '+year()+(techAdv()?'<small>⚙️ '+ery()+'</small>':'');
+    $('#date').innerHTML=(OPTS.saisons?SEASON_I[seasonOf(G.month)]+' ':'')+MONTHS[G.month%12]+' '+year()+(techAdv()?'<small>⚙️ '+ery()+'</small>':'');
     if(view&&['station','town','ind','line','fin','goals','links'].includes(view.k)&&performance.now()-sheetTouch>1500)renderView(true)}
   const idle=OPTS.eco&&!DIRTY&&((speed===0&&!floaters.length&&now-lastInput>1500)||home.classList.contains('open'));
   const skip=idle||(OPTS.eco&&now-lastDraw<31);
@@ -3764,10 +4056,10 @@ function frame(now){
 resize();
 let hadLocal=false;
 try{const s=localStorage.getItem(KEY);if(s){deserialize(s);hadLocal=true}}catch(e){G=null}
-if(!G){newGame(0,'normal',DEFAULT_MAP);G.techOff=!OPTS.tech}
+if(!G){BOOT=1;try{newGame(0,'normal',DEFAULT_MAP)}finally{BOOT=0}G.techOff=!OPTS.tech}
 showHome('main');if(OPTS.perf)$('#perf').style.display='block';
 updHint();
-window.__vc={get G(){return G},crossOther,vClasses,townVis,recomputeAll,rivRoad,rivTolls,rivSell,rivYear,staffMonth,STAFF,ageOf,ensureGood,lifeOf,lineById,pIdx,passAttr,locPairs,locDeliver,growInds,deserialize,siteAttr,capOfGood,demOfGood,get ter(){return ter},DF,updNeeds,freshF,gNow,IND,CARGO,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
+window.__vc={get G(){return G},rivRail,limOf,floodRoll,harvK,winterK,gzLine,gzMake,gzLog,setNight:k=>{NIGHT_FORCE=k;DIRTY=1},PUFF,seasonOf,snowLine,crossOther,vClasses,townVis,recomputeAll,rivRoad,rivTolls,rivSell,rivYear,staffMonth,STAFF,ageOf,ensureGood,lifeOf,lineById,pIdx,passAttr,locPairs,locDeliver,growInds,deserialize,siteAttr,capOfGood,demOfGood,get ter(){return ter},DF,updNeeds,freshF,gNow,IND,CARGO,makeContract,ctRange,get HL(){return HL},get cam(){return cam},Hof,parcelAdj,arrive,townNeeds,refreshAcc,needStat,VM,focusOn,legSec,ACC_T,get OPTS(){return OPTS},sbExploreAll,lineNarrow,fitsLine,narrowAt,newestModel,get CELLF(){return CELLF},spurTarget,autoSpur,vehSVG,spK,waterPath,wearOf,renoCost,rivYear,passNet,hopsTo,get PH(){return PH},get QW(){return QW},get OCC(){return OCC},tutoStart,tutoUpd,mkBot,runOf,parcelCost,aiPlay,aiTick,get AI(){return AI},CARGO,tutoP,tutoSt,tutoLine,get TUTO(){return TUTO},buyCost,scenCheckSilent:()=>scenCheck(),SCEN,GOALS,VEH,ery,IND,cargoYear,CLS_OF,sellVeh,redraw:()=>{DIRTY=1},sbJump,sbGoto,prospect,parcelGeo,openView,engOf,structsOf,loadAt,pathCost,scenStart,scenProg,linkState,hideHome,showHome,get ALT(){return ALT},gradeOf,get CELLF(){return CELLF},nodeName,nextW:L=>nextWidth(L),cap:L=>capLink(L),buildPathOf,payShare,createLine:()=>createLine(),structs:p=>structsOf(p),get ter(){return ter},RM:()=>RM(),frSearch,attract,migratePop,staffOf,prodMul,reveal,genParcel,curGoal,ctAccept,ctRefresh,alerts,yearlyEvent,closeInd,get PC(){return PC},replaceVeh,cycWag,cycBody,newGame,upgradeStation,refreshAcc,get BLOCK(){return BLOCK},get TRAINS(){return TRAINS},Hof,upgradeLink,setWag,computeTraffic,get CONG(){return CONG},get LM(){return LM},monthly,updVeh,doBuildStation,findPath,setMode,tap,buyVeh,createLine,get draft(){return draft},set draft(d){draft=d},build:()=>build,ACT,LR:()=>LR,cam,s2w,checkGoals,unlockParcel,townNeeds,activateIndustries,parcelAdj};
 requestAnimationFrame(frame);
 initCloud();
 }
